@@ -4,6 +4,7 @@ import { useLiveQuery } from '@tanstack/react-db';
 import { ActionMenu, Breadcrumbs, Button, Icon, StatusPill } from '@openmes/ui';
 import { DataTable } from '@openmes/ui/table';
 import { realtimeCollection, staticCollection } from '../lib/realtimeCollection';
+import { useServerRows } from '../lib/useServerRows';
 import PageTitle from './PageTitle';
 import { dedupeTrail, PageTitleContext } from '../layouts/AppLayout';
 import Tooltip from './Tooltip';
@@ -336,6 +337,16 @@ export default function ResourceTable({
     shape,
     /** Rows supplied by the page instead of a synced shape — see the prop docs. */
     rows: staticRows,
+    /**
+     * Server-side list: a JSON URL answering ServerTableQuery's protocol
+     * (`{ data, total }` for `page`, `per_page`, `sort`, `search`, `filters`).
+     * For tables too large to ship whole — the browser only ever holds one
+     * page, and search, sort and filters run in SQL. Mutually exclusive with
+     * `shape` and `rows`. Columns without an explicit `filter` get a text box,
+     * because a dropdown derived from one page would offer a partial list; pin
+     * `filter: 'select'` with `options` (or 'number' / 'date') where it fits.
+     */
+    endpoint,
     title,
     createHref,
     /** Called instead of navigating to `createHref` — for an in-page create modal. */
@@ -399,10 +410,15 @@ export default function ResourceTable({
     // Page-supplied rows and a synced shape reach the same live query; only the
     // side that fills the collection differs. Which kind it is can't change over
     // a mount, so the query below stays a single unconditional hook.
+    // A server-side list keeps an empty static collection here only so the live
+    // query below stays unconditional; its rows come from `server` instead.
+    const server = useServerRows(endpoint);
     const collection = useMemo(
-        () => (staticRows ? staticCollection(`page:${shape ?? title}`, getKey) : realtimeCollection(shape, getKey)),
+        () => (staticRows || endpoint
+            ? staticCollection(`page:${endpoint ?? shape ?? title}`, getKey)
+            : realtimeCollection(shape, getKey)),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [shape, !staticRows],
+        [shape, !staticRows, endpoint],
     );
 
     // Push the props in on every change: an Inertia visit after a create, edit or
@@ -424,17 +440,26 @@ export default function ResourceTable({
     // A column marked `link: true` becomes the row's way into its detail page.
     // Wired here rather than at each call site because the list already knows
     // the URL — `detailHref` is what double-click uses.
-    const linkedColumns = useMemo(() => withDetailLinks(columns, detailHref), [columns, detailHref]);
+    const linkedColumns = useMemo(() => {
+        const linked = withDetailLinks(columns, detailHref);
+        // Server mode: an unpinned filter would turn into a dropdown built from
+        // the one page in the browser — a partial, misleading list.
+        return endpoint
+            ? linked.map((c) => (c.filter === undefined && !c.options ? { ...c, filter: 'text' } : c))
+            : linked;
+    }, [columns, detailHref, endpoint]);
 
     // Optional client-side filter (e.g. a dashboard KPI deep-link like
     // ?status=IN_PROGRESS) — applied over the live rows so it stays reactive.
     // Memoised: a fresh array identity every render would rebuild TanStack's
     // core row model and drop each row's value caches, making the faceting the
     // filter row depends on recompute cold.
-    const visibleRows = useMemo(
-        () => (filterFn ? (rows ?? []).filter(filterFn) : (rows ?? [])),
-        [rows, filterFn],
-    );
+    // Server rows are used as delivered: re-sorting them here by `orderBy` would
+    // undo the order the reader asked the server for.
+    const visibleRows = useMemo(() => {
+        const base = endpoint ? server.rows : (rows ?? []);
+        return filterFn ? base.filter(filterFn) : base;
+    }, [endpoint, server.rows, rows, filterFn]);
 
     // Map the declarative column config → TanStack column defs. Column ids stay
     // stable (= c.key) so sort/page/filter state survives live data re-renders.
@@ -490,7 +515,11 @@ export default function ResourceTable({
                 data={visibleRows}
                 columns={tableColumns}
                 {...tableLabels()}
-                emptyLabel={__(emptyText)}
+                emptyLabel={
+                    endpoint && server.error ? __('Could not load the list. Try again.')
+                        : endpoint && server.loading ? __('Loading…')
+                            : __(emptyText)
+                }
                 pageSize={pageSize}
                 // Cap the scroll body to what's left of the viewport so the
                 // horizontal scrollbar and the pager stay on screen. Without this a
@@ -501,6 +530,7 @@ export default function ResourceTable({
                 toolbarEnd={createControl}
                 bodyMaxHeight={bodyMaxHeight}
                 infinite={infinite}
+                server={endpoint ? { rowCount: server.rowCount, onStateChange: server.onStateChange } : null}
                 totalLabel={(n) => __(':count rows', { count: n })}
                 // Double-click opens the record — the row stays a plain row for
                 // single clicks, so selecting text and ticking checkboxes still work.

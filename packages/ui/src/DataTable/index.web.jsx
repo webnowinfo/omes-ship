@@ -548,6 +548,17 @@ export function DataTable({
     /** Called with the full `{ [columnId]: boolean }` map whenever the reader
      *  shows or hides a column, so the page can remember it. */
     onColumnVisibilityChange,
+    /**
+     * Server-side mode, for lists too large to ship whole to the browser.
+     * `{ rowCount, onStateChange }`: `data` is then only the current page, and
+     * sorting, search, column filters and paging are the server's job. The
+     * table still owns that state (so its controls work unchanged) and reports
+     * every change through `onStateChange({ pageIndex, pageSize, sorting,
+     * globalFilter, columnFilters })`; the caller fetches the matching page and
+     * passes it back with the new `rowCount`. Omit for the usual client-side
+     * table — nothing changes for it.
+     */
+    server = null,
     className = '',
     ...props
 }) {
@@ -600,6 +611,11 @@ export function DataTable({
         // Without this, a row's identity is its index — live-synced rows would
         // hand a checked box to whatever row slid into that slot.
         getRowId,
+        // Server mode: the rows are already the filtered, sorted page.
+        manualPagination: !!server,
+        manualSorting: !!server,
+        manualFiltering: !!server,
+        ...(server ? { rowCount: server.rowCount ?? 0 } : {}),
         getCoreRowModel: getCoreRowModel(),
         getFilteredRowModel: getFilteredRowModel(),
         getSortedRowModel: getSortedRowModel(),
@@ -688,7 +704,7 @@ export function DataTable({
     const pageRows = table.getRowModel().rows;
     // Every leading gutter column the body has to span under the rows.
     const bodyColSpan = visibleCols.length + (enableSelection ? 1 : 0) + (onReorder ? 1 : 0);
-    const total = table.getFilteredRowModel().rows.length;
+    const total = server ? (server.rowCount ?? 0) : table.getFilteredRowModel().rows.length;
     const pageIndex = state.pagination.pageIndex;
     const pageCount = Math.max(1, table.getPageCount()); // prototype always shows page "1"
     const rangeStart = total === 0 ? 0 : pageIndex * state.pagination.pageSize + 1;
@@ -720,6 +736,22 @@ export function DataTable({
         if (mounted.current) table.setPageIndex(0);
         mounted.current = true;
     }, [state.columnFilters, state.globalFilter, table]);
+
+    // Server mode: every change to what the reader asked for goes to the caller,
+    // which fetches that page. The first report is the initial state, so the
+    // caller needs no separate "load page 1" path. A ref keeps a new callback
+    // identity on each parent render from re-reporting an unchanged state.
+    const onServerState = useRef(server?.onStateChange);
+    onServerState.current = server?.onStateChange;
+    useEffect(() => {
+        onServerState.current?.({
+            pageIndex: state.pagination.pageIndex,
+            pageSize: state.pagination.pageSize,
+            sorting: state.sorting,
+            globalFilter: state.globalFilter ?? '',
+            columnFilters: state.columnFilters,
+        });
+    }, [state.pagination.pageIndex, state.pagination.pageSize, state.sorting, state.globalFilter, state.columnFilters]);
 
     // Rows can also vanish underneath us (a delete arrives, someone else filters):
     // clamp rather than stranding the reader on a blank page.

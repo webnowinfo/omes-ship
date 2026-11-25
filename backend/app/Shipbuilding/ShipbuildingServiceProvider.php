@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Shipbuilding;
+
+use App\Extension\FilterRegistry;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\ServiceProvider;
+
+/**
+ * Everything the shipyard adds to OpenMES, wired in from one place.
+ *
+ * The shipbuilding code lives in its own namespace, migrations folder and
+ * routes file (see docs/shipbuilding/), and joins the core through the same
+ * extension seams a module uses — so an upstream merge rarely touches it and
+ * core files only carry the few lines that point here.
+ */
+class ShipbuildingServiceProvider extends ServiceProvider
+{
+    /** The admin tab that gates every shipbuilding page (Settings → Access). */
+    public const TAB = 'shipbuilding';
+
+    public function boot(): void
+    {
+        $this->loadMigrationsFrom(database_path('migrations/shipbuilding'));
+
+        $filters = $this->app->make(FilterRegistry::class);
+
+        // One tab for the whole area: TabAccessMiddleware maps every
+        // /admin/shipbuilding path to it and checks `tab:shipbuilding`.
+        $filters->addFilter('tabs.registry', fn (array $tabs) => $tabs + [
+            self::TAB => ['label' => 'Shipbuilding', 'prefixes' => ['/admin/shipbuilding']],
+        ]);
+
+        // Deletable shipbuilding entities join the Trash page and the
+        // soft-delete aware validation like any core model.
+        $filters->addFilter('softdeletes.models', fn (array $models) => $models + ShipbuildingModels::SOFT_DELETES);
+
+        if (! $this->app->routesAreCached()) {
+            Route::middleware(['web', 'auth', 'tab.access'])
+                ->prefix('admin/shipbuilding')
+                ->as('admin.shipbuilding.')
+                ->group(base_path('routes/shipbuilding.php'));
+        }
+    }
+}

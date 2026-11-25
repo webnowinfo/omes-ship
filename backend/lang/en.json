@@ -7499,5 +7499,11 @@
     "Online updates are disabled on this installation.": "Online updates are disabled on this installation.",
     "Commercial shipyard": "Commercial shipyard",
     "Shipbuilding — steel hull construction": "Shipbuilding — steel hull construction",
-    "Steel hulls built block by block for a series of coastal cargo ships and a harbour tug. Plate is primed and CNC-cut, welded into panels and web frames, assembled into blocks, NDT-tested and coated, then erected on the building berth. Heat-traceable steel and a four-level BOM from ring section to cut part.": "Steel hulls built block by block for a series of coastal cargo ships and a harbour tug. Plate is primed and CNC-cut, welded into panels and web frames, assembled into blocks, NDT-tested and coated, then erected on the building berth. Heat-traceable steel and a four-level BOM from ring section to cut part."
+    "Steel hulls built block by block for a series of coastal cargo ships and a harbour tug. Plate is primed and CNC-cut, welded into panels and web frames, assembled into blocks, NDT-tested and coated, then erected on the building berth. Heat-traceable steel and a four-level BOM from ring section to cut part.": "Steel hulls built block by block for a series of coastal cargo ships and a harbour tug. Plate is primed and CNC-cut, welded into panels and web frames, assembled into blocks, NDT-tested and coated, then erected on the building berth. Heat-traceable steel and a four-level BOM from ring section to cut part.",
+    "Shipbuilding": "Shipbuilding",
+    "Projects, hull construction, welding, outfitting and commissioning for newbuild vessels.": "Projects, hull construction, welding, outfitting and commissioning for newbuild vessels.",
+    "No shipbuilding pages are available yet.": "No shipbuilding pages are available yet.",
+    "Could not load the list. Try again.": "Could not load the list. Try again.",
+    "The :attribute filter may not be longer than 200 characters.": "The :attribute filter may not be longer than 200 characters.",
+    "The :attribute filter is not valid.": "The :attribute filter is not valid."
 }

@@ -1,14 +1,36 @@
-# Shipbuilding extension — design for Phases 0, 1 and 2B (newbuilding)
+# Shipbuilding extension — design for newbuilding (Phases 0–5)
 
 Status: **draft for review** · Scope: newbuilding first, repair later · Applies to small and large vessels
 
-This document specifies the first three phases of adapting OpenMES to ship construction:
+> The file name still says "phase-0-1-2b" because other notes link to it; the
+> document now covers Phases 0 to 5.
 
-- **Phase 0 — platform readiness**: changes needed before shipyard data volumes arrive.
+This document specifies how OpenMES is adapted to ship construction:
+
+- **Phase 0 — platform readiness**: paginated lists for large tables, the shipbuilding module skeleton, and the workforce foundation (trades and qualifications).
 - **Phase 1 — shared core**: projects, vessels, milestones, docks and other facilities, work packages with dependencies and man-hour progress. Used by newbuilding now and by repair later.
-- **Phase 2B — newbuild product structure**: configurable hull breakdown (blocks), parts, steel traceability, nesting and remnants.
+- **Phase 2B — newbuild product structure**: configurable hull breakdown (blocks), parts, steel traceability, nesting and remnants, erection sequence, drawing change impact.
+- **Phase 3 — welding and quality**: WPS/PQR, welder qualifications, weld joints and weld records, NDT, dimensional control, inspection and test plans with class and owner witness points.
+- **Phase 4 — outfitting and installation**: zones, systems, equipment, pipe spools and cables, quantity-based installation progress.
+- **Phase 5 — commissioning and delivery**: test procedures and records, punch lists, system completion, sea trials, delivery dossier.
 
-Later phases (welding and qualifications, class inspections, outfitting, commissioning, permits, subcontractor portal, repair specifics, CAD/ERP adapters) are out of scope here, but the model below leaves room for them.
+Still out of scope: permits to work, subcontractor portal, repair specifics, CAD/ERP adapters and offline tablets. The model leaves room for them.
+
+### Requirement coverage
+
+| Functional area | Already in OpenMES core | Added by |
+|---|---|---|
+| Project management | customers, work orders, scheduling | Phase 1 |
+| Engineering integration | engineering documents with revision and release lifecycle, product revisions, BOM | Phase 2B (parts, drawing register, change impact) |
+| Material management | material lots with quarantine and hold, warehouses, stock documents, incoming inspection, traceability page | Phase 2B (steel), Phase 4 (equipment, spools) |
+| Production planning | scheduler, line capacity, shifts | Phase 1 (work packages, critical path, facilities, trade loading) |
+| Fabrication | routings, steps, operator screens, step output values, tools | Phase 2B (nesting, cutting station, forming) |
+| Block assembly | — | Phase 2B (hull tree, erection sequence) |
+| Welding management | — | Phase 0 (qualifications), Phase 3 |
+| Quality management | issues with disposition and corrective actions, NCR report, in-process quality checks, incoming inspection plans, tool calibration | Phase 3 (NDT, dimensional control, ITP) |
+| Installation | — | Phase 4 |
+| Progress tracking | labor hours per work order (`employee_activities`) | Phase 1 (EV/PV/AC), Phase 4 (quantity progress) |
+| Commissioning | — | Phase 5 |
 
 ---
 
@@ -43,21 +65,74 @@ Later phases (welding and qualifications, class inspections, outfitting, commiss
 
 | Item | Change |
 |---|---|
-| Shipbuilding lists | Never registered in `ShapeRegistry`. Served as Inertia props or JSON with `cursorPaginate()` plus filters (project, hull unit, status, stage, text search). |
+| Shipbuilding lists | Never registered in `ShapeRegistry`. Served as JSON pages by `App\Support\ServerTable\ServerTableQuery` (offset pages with a total, because the table's pager shows page numbers) with search, multi-column sort and the filter-row shapes applied in SQL through a per-endpoint column allowlist. |
 | `work_orders_all` | Keep for non-project orders; add a server-side filtered list for project work packages. Evaluate adding `where` to the shape to exclude `sb_work_packages` rows, so the generic admin list stays small. |
 | `material_lots` | Same treatment once steel lots grow: paginated list for lots with steel details. |
-| Shared list component | A `ServerTable` variant of `ResourceTable` that keeps the same column, filter and selection API but fetches pages from the server. One component, reused by every large list. |
+| Shared list component | **Built in Phase 0b:** `ResourceTable` takes an `endpoint` prop instead of `shape`; the same column, filter, action and selection API, but the browser holds one page (`lib/useServerRows.js`). `DataTable` gained a `server` mode (`{ rowCount, onStateChange }`) using TanStack's manual paging, sorting and filtering. Client-side lists are unchanged. |
 | Live updates for large lists | Optional: subscribe to a per-project channel that only signals "page is stale", and refetch the current page. |
 
 ### 2.2 Offline capture — decision needed
 
 The web app is online-only. Steel blocks and tanks block Wi-Fi and LTE. Phase 1 and 2B work only with **fixed kiosks or tablets at block entrances and shop stations**. Real offline capture (queue writes on the tablet, sync on reconnect) is evaluated separately, with the existing React Native app in `mobile/` as the candidate.
 
-### 2.3 Workforce and qualifications
+### 2.3 Workforce foundation: trades and qualifications
 
-Skills, personnel classes, crews and certifications are **not in this copy of the code**. Their permission tabs (`/admin/skills`, `/admin/crews`, …) exist in `TabRegistry`, but their routes and tables do not. Phases 1 and 2B do not need them. Welder qualifications (Phase 3) do, so before Phase 3 either obtain the upstream workforce module or build qualifications in the shipbuilding namespace.
+Skills, personnel classes, crews and certifications are **not in this copy of the code**. Upstream ships them as an optional module: `workers.crew_id` and `workers.personnel_class_id` exist, but migration `2026_09_12_140000_decouple_org_and_workforce_lookups` dropped their foreign keys, and `Worker` deliberately declares no relation to them.
 
-### 2.4 Fork policy
+**Decision:** the shipyard builds only what it needs, in its own namespace, so it never collides with the upstream module if that is installed later (`crews`, `skills` stay free):
+
+**`sb_trades`** — welder, fitter, pipe fitter, electrician, painter, rigger, crane operator, NDT inspector, …
+
+| Column | Type | Notes |
+|---|---|---|
+| `code`, `name` | string | `code` partial unique |
+| `is_active` | bool | |
+
+**`sb_worker_profiles`** — 1:1 shipyard extension of `workers`
+
+| Column | Type | Notes |
+|---|---|---|
+| `worker_id` | FK `workers`, partial unique | |
+| `trade_id` | FK `sb_trades` nullable | primary trade, used by trade loading (Phase 1) |
+| `contractor_company_id` | FK `companies` nullable | subcontractor personnel |
+| `badge_no` | string nullable | yard ID card, scanned at kiosks |
+
+This replaces the earlier plan to add `workers.contractor_company_id` to the core table.
+
+**`sb_qualification_types`** — what can be certified
+
+| Column | Type | Notes |
+|---|---|---|
+| `code`, `name` | string | `code` partial unique, e.g. `WELDER`, `NDT_UT2`, `RIGGER`, `CRANE_OP`, `CONFINED_SPACE`, `FIRE_WATCH` |
+| `category` | enum `welding`, `ndt`, `lifting`, `safety`, `other` | Phase 3 adds a scope table for `welding` |
+| `default_validity_months` | int nullable | pre-fills `expires_at` |
+| `warning_days` | int | default 30; "expiring soon" threshold |
+| `requires_document` | bool | certificate scan required before the qualification counts as valid |
+
+**`sb_worker_qualifications`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `worker_id` | FK `workers` | |
+| `qualification_type_id` | FK | |
+| `certificate_no` | string nullable | |
+| `issued_by` | string nullable | class society, training centre |
+| `issued_at` | date | |
+| `expires_at` | date nullable | null = does not expire |
+| `notes` | text nullable | |
+
+Status is derived, never stored: `valid`, `expiring` (within `warning_days`), `expired`, `missing_document`. The certificate scan is an `Attachment` on the qualification. A daily scheduled command lists qualifications that expire within their warning window on the dashboard alerts.
+
+Pages: **Trades** and **Qualification types** (small dictionaries), **Worker qualifications** (server-paginated, filters: trade, type, status, contractor; "expiring in N days" view).
+
+### 2.4 Shipbuilding module skeleton
+
+- `App\Shipbuilding\ShipbuildingServiceProvider` (registered in `bootstrap/providers.php`) loads `database/migrations/shipbuilding/`, `routes/shipbuilding.php`, and registers the `shipbuilding` tab in `TabRegistry` and the admin menu group **Shipbuilding**.
+- `/admin/shipbuilding` landing page: links to every shipbuilding page the user's tabs allow.
+- Menu: a **Shipbuilding** group in `resources/js/layouts/adminNav.js` (tab-gated), the one core frontend file the area touches.
+- Permissions: Admin gets `tab:shipbuilding` (seeder, plus an upgrade migration for existing databases); supervisors get it like any other admin tab, granted in **Settings → Access**; operators never see the admin area (job card extensions only).
+
+### 2.5 Fork policy
 
 - Branch: a long-lived `shipbuilding` branch, rebased or merged from upstream `develop` on a fixed cadence.
 - Generic improvements (server-paginated `ResourceTable`, work-order dependencies) should be offered upstream to reduce the fork's size.
@@ -210,7 +285,24 @@ Cycles are rejected on save (graph check in the service).
 | `planned_hours` (PV), `earned_hours` (EV), `actual_hours` (AC) | decimal | cumulative |
 | `steel_erected_t` | decimal | Phase 2B |
 
-**Change to an existing table** (additive): `workers.contractor_company_id` (FK `companies`, nullable) — marks subcontractor personnel.
+Subcontractor personnel are marked by `sb_worker_profiles.contractor_company_id` (Phase 0), so Phase 1 changes no core table.
+
+**Additions to the tables above** (agreed in the gap review):
+
+| Table | Column | Notes |
+|---|---|---|
+| `sb_projects` | `contract_value` decimal(16,2) nullable, `currency` string(3) | currency from `CurrencyRegistry` |
+| `sb_milestones` | `payment_pct` decimal(5,2) nullable, `invoiced_at` date nullable | payment milestones; the sum per project may not exceed 100 |
+| `sb_work_packages` | `progress_method` gains `quantity`; `quantity_unit` (`t`, `m`, `pcs`, `m2`), `planned_quantity`, `done_quantity` decimal nullable | physical progress: metres welded, cable pulled, spools installed |
+| `sb_work_packages` | `zone_id`, `system_id` FK nullable | filled from Phase 4 |
+
+**`sb_work_package_trade_hours`** — budget split by trade
+
+| Column | Type | Notes |
+|---|---|---|
+| `work_package_id` | FK | cascade on soft delete |
+| `trade_id` | FK `sb_trades` | unique with `work_package_id` |
+| `budget_hours` | decimal(10,1) | the sum may differ from the package budget; the page shows the gap |
 
 ### 3.3 Calculations
 
@@ -222,6 +314,9 @@ Cycles are rejected on save (graph check in the service).
 | Planned hours at a date | `budget_hours` spread linearly over planned start–end (configurable curve later) |
 | SPI / CPI | `EV / PV`, `EV / AC` per project and per stage |
 | Critical path | forward and backward pass over `sb_wp_dependencies` in calendar days (service `CriticalPathService`); packages with zero float are flagged |
+| Progress (`quantity` method) | `done_quantity ÷ planned_quantity`, capped at 100 % |
+| Trade demand per week | each package's trade hours spread over its planned dates |
+| Trade capacity per week | active workers with that trade × shift hours in the week (absences are ignored until a workforce absence model exists) |
 
 ### 3.4 Pages and routes (Phase 1)
 
@@ -239,6 +334,7 @@ All admin pages under `/admin/shipbuilding/...`, gated by a new `TabRegistry` ta
 | Project Gantt | `/admin/shipbuilding/projects/{project}/gantt` | packages, dependencies, milestones, critical path; day/week/month zoom |
 | Facilities | `/admin/shipbuilding/facilities` | dictionary with dimensions and capacities |
 | Facility planner | `/admin/shipbuilding/facility-planner` | timeline per facility; fit and capacity warnings |
+| Trade loading | `/admin/shipbuilding/resource-loading` | weekly demand vs capacity per trade, for one project or the whole yard; overloaded weeks highlighted |
 | Operator job card | existing operator work order page | extended through the `display.operator.work_order.sections` hook: project, block, drawings, budget vs booked hours |
 
 ### 3.5 Imports
@@ -437,9 +533,421 @@ These neutral CSV and Excel templates are the integration point until a CAD syst
 - nest utilisation and remnant reuse rate
 - blocks behind plan (unit status vs dependent package dates)
 
+### 4.8 Additions from the gap review
+
+**Erection sequence.** `sb_hull_units` gains `erection_seq` (int nullable) and `erection_facility_id` (FK `sb_facilities` nullable). The **Erection sequence** page (`/admin/shipbuilding/projects/{project}/erection`) lists erection units in order per berth or dock, with planned and actual erection dates, gross weight against the crane, and status. Reordering writes `erection_seq`. Marking a unit erected is rejected when a unit it depends on (through work-package dependencies) is not erected yet.
+
+**Drawing register.** `EngineeringDocument` is already polymorphic (`entity_type`, `entity_id`) and carries `revision`, `lifecycle_status` and `released_at`, so drawings attach directly to `sb_hull_units` and `sb_projects` with no new table. The **Drawings** page (`/admin/shipbuilding/projects/{project}/drawings`) lists every drawing in the project's hull tree with its current revision and lifecycle, server-paginated.
+
+**Drawing change impact.** When a drawing revision is released (`DrawingChangeService`, listening for the document's release):
+
+1. parts with that `drawing_no` and an older `drawing_revision` get `sb_parts.revision_flag_at` set;
+2. parts already `cut` or `fitted` raise a `DRAWING_REV` issue on the hull unit's open work package — blocking, because cut steel may have to be scrapped or modified;
+3. the hull unit page shows flagged parts until an engineer clears them (re-import with the new revision, or confirm "no change for this part").
+
+**Forming.** `sb_parts` gains `needs_forming` (bool), and `status` gains `formed` between `cut` and `fitted`. Curved shell plates and bent profiles go through the plate-forming station before assembly.
+
 ---
 
-## 5. Testing
+## 5. Phase 3 — welding and quality
+
+Depends on Phase 0 (qualifications) and Phase 2B (hull units, parts).
+
+### 5.1 Entity overview
+
+```mermaid
+erDiagram
+    sb_pqrs ||--o{ sb_wps : qualifies
+    sb_worker_qualifications ||--o| sb_welder_scopes : "welding scope"
+    sb_hull_units ||--o{ sb_weld_joints : contains
+    sb_wps ||--o{ sb_weld_joints : "assigned to"
+    sb_weld_joints ||--o{ sb_weld_records : "welded by"
+    workers ||--o{ sb_weld_records : welds
+    material_lots ||--o{ sb_weld_records : "consumable lot"
+    sb_ndt_requests ||--o{ sb_ndt_results : reports
+    sb_weld_joints ||--o{ sb_ndt_results : examined
+    sb_hull_units ||--o{ sb_dimensional_checks : measured
+    sb_dimensional_checks ||--o{ sb_dimensional_points : records
+    sb_itp_templates ||--o{ sb_itp_items : lists
+    sb_itp_items ||--o{ sb_inspection_requests : "called for"
+```
+
+### 5.2 Tables
+
+**`sb_pqrs`** — procedure qualification records
+
+| Column | Type | Notes |
+|---|---|---|
+| `code` | string | partial unique |
+| `standard` | string | e.g. `ISO 15614-1`, `AWS D1.1`, class rules |
+| `tested_at` | date | |
+| `witnessed_by` | string nullable | class society and surveyor |
+| `notes` | text nullable | report as `Attachment` |
+
+**`sb_wps`** — welding procedure specifications
+
+| Column | Type | Notes |
+|---|---|---|
+| `code`, `revision` | string | `code` + `revision` partial unique |
+| `pqr_id` | FK nullable | |
+| `standard` | string | |
+| `process` | string | ISO 4063 number: `111` SMAW, `121` SAW, `135` MAG, `136` FCAW, `141` TIG |
+| `joint_type` | enum `BW` / `FW` | butt / fillet |
+| `material_group` | string | ISO/TR 15608, e.g. `1.2` |
+| `thickness_min_mm`, `thickness_max_mm` | decimal | qualified range |
+| `positions` | json array | ISO 6947 (`PA`, `PB`, `PC`, `PD`, `PE`, `PF`, `PG`, `H-L045`, `J-L045`) |
+| `consumable_classification` | string nullable | e.g. `ISO 17632-A T 46 3 P M 1 H5` |
+| `consumable_material_id` | FK `materials` nullable | the stock item |
+| `preheat_min_c`, `interpass_max_c` | int nullable | |
+| `heat_input_min`, `heat_input_max` | decimal nullable | kJ/mm |
+| `shielding_gas` | string nullable | |
+| `class_approval` | string nullable | |
+| `status` | enum `draft`, `approved`, `withdrawn` | only `approved` can be assigned or used |
+
+**`sb_welder_scopes`** — 1:1 with a `sb_worker_qualifications` row of category `welding` (ISO 9606-1 or equivalent)
+
+| Column | Type | Notes |
+|---|---|---|
+| `worker_qualification_id` | FK unique | |
+| `standard` | string | `ISO 9606-1`, `AWS D1.1`, … |
+| `process` | string | ISO 4063 |
+| `joint_type` | enum `BW` / `FW` | |
+| `material_group` | string | |
+| `thickness_min_mm`, `thickness_max_mm` | decimal | |
+| `outside_diameter_min_mm` | decimal nullable | pipe qualifications |
+| `positions` | json array | |
+| `last_continuity_at` | date | ISO 9606-1 §9.2: confirmed every 6 months by the welding coordinator |
+
+The qualification counts as valid only while `expires_at` is in the future **and** `last_continuity_at` is within 6 months. **Confirm continuity** on the welder's page sets the date and records who confirmed it.
+
+**`sb_weld_joints`** — weld map per hull unit (large table: paginated)
+
+| Column | Type | Notes |
+|---|---|---|
+| `project_id`, `hull_unit_id` | FK | |
+| `spool_id` | FK nullable | Phase 4: welds on pipe spools |
+| `joint_no` | string(80) | partial unique per project |
+| `drawing_no`, `drawing_revision` | string nullable | |
+| `joint_type` | enum `BW` / `FW` | |
+| `part_a_id`, `part_b_id` | FK `sb_parts` nullable | material group and thickness are derived from the parts when set |
+| `thickness_mm`, `length_mm` | decimal | |
+| `position` | string | ISO 6947 |
+| `wps_id` | FK nullable | assigned WPS |
+| `ndt_requirements` | json | e.g. `[{"method":"UT","extent_pct":10},{"method":"VT","extent_pct":100}]` |
+| `status` | enum `planned`, `fitted`, `welded`, `vt_accepted`, `ndt_pending`, `accepted`, `repair` | |
+| `repair_count` | int | R1, R2, … |
+
+**`sb_weld_records`** — who welded what, with what
+
+| Column | Type | Notes |
+|---|---|---|
+| `weld_joint_id` | FK | |
+| `worker_id` | FK `workers` | the welder |
+| `wps_id` | FK | |
+| `consumable_lot_id` | FK `material_lots` nullable | |
+| `work_order_id` | FK nullable | the work package being executed |
+| `welded_at` | datetime | |
+| `length_mm` | decimal nullable | segment, when several welders share a joint |
+| `preheat_measured_c` | int nullable | |
+| `is_repair` | bool | |
+| `recorded_by_id` | FK `users` | |
+
+**Qualification check (enforced in the Form Request and the service).** A weld record is rejected with a 422 that names the reason when:
+
+- the WPS is not `approved`, or its process, joint type, material group, thickness range or positions do not cover the joint;
+- the welder has no valid welding qualification (in date, continuity confirmed, document present if required) whose scope covers the WPS process, joint type, material group, thickness and position;
+- the consumable lot is on hold, in quarantine or not the WPS consumable.
+
+**`sb_ndt_requests`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `project_id` | FK | |
+| `request_no` | string | partial unique per project |
+| `method` | enum `VT`, `MT`, `PT`, `UT`, `PAUT`, `RT` | |
+| `requested_by_id`, `requested_at` | FK / datetime | |
+| `ndt_company_id` | FK `companies` nullable | external NDT contractor |
+| `status` | enum `requested`, `in_progress`, `reported` | |
+
+**`sb_ndt_request_joints`**: `ndt_request_id`, `weld_joint_id`, `extent` (`full` or the length examined).
+
+**`sb_ndt_results`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `ndt_request_id`, `weld_joint_id` | FK | |
+| `inspector_worker_id` | FK `workers` | must hold a valid NDT qualification for the method (e.g. `NDT_UT2`) |
+| `result` | enum `accepted`, `rejected` | |
+| `defect_code` | string nullable | ISO 6520-1 (e.g. `2011` porosity, `401` lack of fusion) |
+| `defect_position_mm`, `defect_length_mm` | decimal nullable | |
+| `report_no` | string nullable | report as `Attachment` |
+| `examined_at` | datetime | |
+
+A rejected result sets the joint to `repair`, increments `repair_count` and raises a blocking `WELD_DEFECT` issue on the open work package. When the joint was examined by sampling (extent below 100 %), a **sampling extension** is proposed: two further joints by the same welder on the same WPS are added to a new request. The rule is configurable per project, because class rules differ.
+
+**`sb_dimensional_checks`** and **`sb_dimensional_points`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `hull_unit_id` | FK | |
+| `stage` | enum `panel`, `block`, `pre_erection`, `erected` | |
+| `measured_at`, `measured_by_worker_id` | datetime / FK | |
+| `tool_id` | FK `tools` nullable | total station or tape; must not be overdue for calibration |
+| `result` | enum `accepted`, `rejected` | derived: rejected if any point is out of tolerance |
+| `report_ref` | string nullable | measurement file as `Attachment` |
+
+Points: `name` (e.g. `FR112-DK2-P`), `nominal_mm`, `measured_mm`, `tolerance_minus_mm`, `tolerance_plus_mm`, `deviation_mm` (derived), `is_within`. A rejected check raises a `DIM_DEVIATION` issue that blocks the unit's erection work package. Points can be imported from the total-station export (CSV).
+
+**Non-conformance** reuses the existing `Issue` model: its disposition, corrective actions (`IssueAction`) and the NCR report page already exist. `sb_issue_links` (`issue_id` unique, `hull_unit_id`, `weld_joint_id`, `system_id`, all nullable) ties an issue to the hull, a joint or a system, so the hull unit page lists its non-conformances.
+
+**`sb_itp_templates`** and **`sb_itp_items`** — inspection and test plans
+
+| Column | Type | Notes |
+|---|---|---|
+| `code`, `name` | string | per stage and discipline, e.g. `ITP-HULL-BLOCK` |
+| `stage`, `discipline` | enum | same values as work packages |
+
+Items: `sort_order`, `activity` (e.g. "Fit-up of block butt", "UT of erection butts"), `reference` (rule or standard), `acceptance_criteria`, `yard_qc`, `owner`, `class` — each one of `H` (hold), `W` (witness), `R` (document review), `S` (surveillance) or none — and `notice_hours` (default 24).
+
+**`sb_inspection_requests`** — inspection calls to class and owner
+
+| Column | Type | Notes |
+|---|---|---|
+| `project_id` | FK | |
+| `request_no` | string | partial unique per project |
+| `itp_item_id` | FK | |
+| `hull_unit_id`, `system_id`, `weld_joint_id` | FK nullable | scope |
+| `location` | string | |
+| `requested_for` | datetime | rejected if inside the item's `notice_hours` |
+| `status` | enum `requested`, `confirmed`, `postponed`, `inspected`, `cancelled` | |
+
+Per party (`sb_inspection_request_parties`): `party` (`yard_qc`, `owner`, `class`), `result` (`accepted`, `accepted_with_comments`, `rejected`, `waived`), `comments`, `signed_by_id`, `signed_at`.
+
+**Hold points.** When a work package reaches a step mapped to an ITP item with `H` for any party, the system raises a blocking `HOLD_POINT` issue on the package. The issue closes automatically when every hold party has accepted the request.
+
+**External parties.** New roles **Surveyor** (class) and **Owner representative**. They see only projects they are members of (`sb_project_members`: `project_id`, `user_id`, `party`), and can only read documents and inspection results and sign their own party's result. No other admin page is visible to them.
+
+### 5.3 Pages and routes (Phase 3)
+
+| Page | Route | Notes |
+|---|---|---|
+| WPS and PQR registers | `/admin/shipbuilding/wps`, `/admin/shipbuilding/pqrs` | approve, withdraw, new revision |
+| Welders | `/admin/shipbuilding/welders` | qualified welders with scope, expiry, continuity due; confirm continuity; repair rate per welder |
+| Weld map | `/admin/shipbuilding/hull-units/{unit}/welds` | joints with status, WPS, welders, NDT; bulk import |
+| Record weld | operator job card section | scan joint, scan badge, pick WPS (filtered to valid ones), scan consumable lot; immediate qualification check |
+| NDT requests | `/admin/shipbuilding/projects/{project}/ndt` | create from joints due, enter results, sampling extension |
+| Dimensional control | `/admin/shipbuilding/hull-units/{unit}/dimensional` | checks, points, import |
+| ITP templates | `/admin/shipbuilding/itp-templates` | |
+| Inspection requests | `/admin/shipbuilding/projects/{project}/inspections` | calendar and list; sign-off; surveyor view |
+
+### 5.4 KPIs (Phase 3)
+
+- weld repair rate (by length and by joint), per welder, WPS, process and hull unit
+- NDT backlog: joints welded but not examined, by method
+- first-time acceptance rate of inspection requests, per party
+- qualifications expiring in the next 30 days; continuity overdue
+
+---
+
+## 6. Phase 4 — outfitting and installation
+
+Depends on Phase 1 (work packages) and Phase 3 (weld joints for spools).
+
+### 6.1 Tables
+
+**`sb_zones`** — spatial breakdown, separate from the hull (product) tree
+
+| Column | Type | Notes |
+|---|---|---|
+| `project_id`, `parent_id` | FK | tree: zone → compartment → room or tank |
+| `code`, `name` | string | `code` partial unique per project, e.g. `ER`, `ER-FL2`, `ACC-D3-012` |
+| `kind` | enum `zone`, `compartment`, `room`, `tank`, `void` | |
+| `deck`, `frame_from`, `frame_to` | string nullable | |
+
+`sb_zone_hull_units` (`zone_id`, `hull_unit_id`) records which blocks a zone spans, so pre-outfitting in a block can be planned per zone.
+
+**`sb_systems`** — functional breakdown
+
+| Column | Type | Notes |
+|---|---|---|
+| `project_id`, `parent_id` | FK | system → subsystem |
+| `code`, `name` | string | e.g. SFI `721` "Fuel oil transfer system" |
+| `discipline` | enum | as work packages |
+| `commissioning_order` | int nullable | |
+
+**`sb_equipment`** — tagged equipment
+
+| Column | Type | Notes |
+|---|---|---|
+| `project_id` | FK | |
+| `tag_no` | string | partial unique per project, e.g. `P-721-01` |
+| `name` | string | |
+| `system_id`, `zone_id`, `hull_unit_id` | FK nullable | where it belongs and where it is installed |
+| `material_id` | FK `materials` nullable | catalogue item |
+| `supplier_company_id` | FK `companies` nullable | |
+| `purchase_ref`, `serial_no` | string nullable | |
+| `owner_supplied` | bool | owner-furnished equipment |
+| `weight_kg` | decimal nullable | |
+| `status` | enum `ordered`, `received`, `in_store`, `issued`, `installed`, `aligned`, `connected`, `commissioned` | |
+| `preservation_interval_days` | int nullable | e.g. turn shaft every 30 days while in store |
+| `last_preserved_at` | date nullable | overdue preservation is listed on the equipment page |
+
+Vendor documents and certificates are `EngineeringDocument` rows on the equipment.
+
+**`sb_pipe_spools`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `project_id` | FK | |
+| `spool_no` | string | partial unique per project |
+| `system_id`, `zone_id`, `hull_unit_id` | FK nullable | `hull_unit_id` set when pre-outfitted in a block |
+| `iso_drawing_no`, `iso_revision` | string nullable | |
+| `line_class` | string nullable | piping class |
+| `material_id` | FK nullable | pipe spec |
+| `nominal_diameter` | string | DN |
+| `length_m`, `weight_kg` | decimal nullable | |
+| `test_pressure_bar` | decimal nullable | |
+| `coating_spec` | string nullable | e.g. galvanised, painted |
+| `status` | enum `planned`, `fabricated`, `welded`, `ndt_accepted`, `pressure_tested`, `coated`, `delivered`, `installed`, `system_tested` | `ndt_accepted` requires all its weld joints accepted |
+| `location` | string nullable | current storage place |
+
+**`sb_cables`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `project_id` | FK | |
+| `cable_no` | string | partial unique per project |
+| `cable_type` | string | e.g. `MGCG 3x2.5` |
+| `material_id` | FK nullable | drum stock |
+| `system_id` | FK nullable | |
+| `from_equipment_id`, `to_equipment_id` | FK nullable | or free text in `from_location`, `to_location` |
+| `design_length_m`, `pulled_length_m` | decimal | |
+| `route` | json nullable | ordered zone codes |
+| `status` | enum `planned`, `pulled`, `terminated_from`, `terminated_to`, `insulation_tested`, `connected` | |
+| `insulation_resistance_mohm` | decimal nullable | recorded at test |
+| `pulled_at`, `terminated_at`, `tested_at` | datetime nullable | |
+
+### 6.2 Progress and work packages
+
+Installation work packages use the `quantity` progress method from Phase 1, fed automatically:
+
+| Package scope | Quantity | Source |
+|---|---|---|
+| pipe installation per zone/system | spools | `installed` spools whose zone and system match |
+| cable pulling per zone | metres | `pulled_length_m` of pulled cables routed through the zone |
+| cable termination per system | cable ends | `terminated_from` + `terminated_to` |
+| equipment installation | pieces | equipment `installed` or beyond |
+
+### 6.3 Pages and operator flows (Phase 4)
+
+| Page | Route |
+|---|---|
+| Zones and systems trees | `/admin/shipbuilding/projects/{project}/zones`, `.../systems` |
+| Equipment | `/admin/shipbuilding/projects/{project}/equipment` |
+| Pipe spools | `/admin/shipbuilding/projects/{project}/spools` |
+| Cables | `/admin/shipbuilding/projects/{project}/cables` |
+| System completion overview | `/admin/shipbuilding/projects/{project}/systems/{system}` — spools, cables, equipment and their status |
+
+Operator flows: scan a spool tag to install it (zone check against the plan); a cable pulling list per zone with metres entered on completion; an equipment installation checklist (foundation, alignment values, connections).
+
+### 6.4 KPIs (Phase 4)
+
+- spools installed and cable metres pulled per week, per zone and system
+- pre-outfitting ratio: share of spools and equipment installed in blocks before erection (cheaper than after)
+- equipment overdue for preservation
+
+### 6.5 Imports (Phase 4)
+
+Zones, systems, equipment list, spool list (from the piping isometrics), cable schedule — all through `import.entities` with sample files.
+
+---
+
+## 7. Phase 5 — commissioning and delivery
+
+Depends on Phase 4 (systems, equipment, spools, cables) and Phase 3 (inspection requests and parties).
+
+### 7.1 Tables
+
+**`sb_test_procedures`** and **`sb_test_procedure_items`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `code`, `revision`, `title` | string | |
+| `stage` | enum `mc_check`, `harbour_test`, `dock_trial`, `sea_trial`, `inclining` | |
+| `system_kind` | string nullable | e.g. "Fuel oil transfer"; suggests the procedure for matching systems |
+
+Items: `sort_order`, `description`, `acceptance_criteria`, `value_type` (`boolean`, `number`, `text`), `unit`, `min`, `max`, `witness_owner`, `witness_class` (bool).
+
+**`sb_tests`** and **`sb_test_results`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `project_id`, `system_id` | FK | |
+| `procedure_id`, `procedure_revision` | FK / string | frozen at creation |
+| `campaign_id` | FK nullable | dock or sea trial campaign |
+| `planned_at`, `started_at`, `finished_at` | datetime nullable | |
+| `status` | enum `planned`, `ready`, `in_progress`, `passed`, `passed_with_punch`, `failed` | |
+| `inspection_request_id` | FK nullable | witnessing by class/owner through the Phase 3 request flow |
+
+Results, one per item: `value`, `is_passed`, `comment`, `recorded_by_id`, `recorded_at`.
+
+**Readiness rule.** A test can move to `ready` only when its system has no open category-A punch items, every spool is `pressure_tested` or beyond, every cable is `insulation_tested` or beyond, and every equipment item is `connected` or beyond. The page lists exactly what is still missing.
+
+**`sb_punch_items`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `project_id` | FK | |
+| `punch_no` | string | partial unique per project |
+| `system_id`, `zone_id`, `test_id` | FK nullable | |
+| `category` | enum `A`, `B`, `C` | A: before test or mechanical completion; B: before delivery; C: may stay open at delivery with owner agreement |
+| `description` | text | photos as `Attachment` |
+| `raised_by_party` | enum `yard_qc`, `owner`, `class` | |
+| `responsible_trade_id`, `contractor_company_id` | FK nullable | |
+| `due_date` | date nullable | |
+| `status` | enum `open`, `cleared`, `verified`, `closed` | cleared by the yard, verified by the raising party |
+
+**`sb_system_completions`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `system_id` | FK | |
+| `stage` | enum `mechanical_completion`, `commissioned`, `handed_over` | unique with `system_id` |
+| `signed_yard_by_id`, `signed_owner_by_id` | FK nullable | |
+| `signed_at` | datetime | |
+
+Mechanical completion requires no open category-A punch items for the system. Commissioned requires every test of the system `passed` or `passed_with_punch`.
+
+**`sb_trial_campaigns`** — dock trial and sea trials: `project_id`, `kind` (`dock`, `sea`), `planned_start`, `planned_end`, `actual_start`, `actual_end`, `notes`. Its tests are the trial items (speed trial, endurance, crash stop, turning circle, anchoring, steering gear, noise and vibration).
+
+### 7.2 Delivery dossier
+
+`DeliveryDossierService` builds a ZIP with an index PDF (dompdf, already a dependency) and these sections:
+
+1. steel certificates per hull unit (Phase 2B backward traceability)
+2. WPS list, welder list with qualification scopes, NDT summary and reports (Phase 3)
+3. dimensional control reports (Phase 3)
+4. inspection requests with every party's sign-off (Phase 3)
+5. equipment list with serial numbers and vendor certificates (Phase 4)
+6. test records and system completion certificates (Phase 5)
+7. punch list at delivery (open category-C items with owner agreement)
+
+Setting the project's `delivery` milestone `actual_date` requires every system `handed_over` and no open A or B punch items.
+
+### 7.3 Pages (Phase 5)
+
+| Page | Route |
+|---|---|
+| Test procedures | `/admin/shipbuilding/test-procedures` |
+| Commissioning board | `/admin/shipbuilding/projects/{project}/commissioning` — systems × stages matrix with readiness |
+| Test execution | `/admin/shipbuilding/tests/{test}` — tablet-friendly item entry, witness sign-off |
+| Punch list | `/admin/shipbuilding/projects/{project}/punch` — walk-down capture with photos, filters by category, system, party |
+| Trials | `/admin/shipbuilding/projects/{project}/trials` |
+| Delivery dossier | `/admin/shipbuilding/projects/{project}/dossier` — section completeness and download |
+
+---
+
+## 8. Testing
 
 Per CLAUDE.md, for every new endpoint and service:
 
@@ -453,36 +961,58 @@ Per CLAUDE.md, for every new endpoint and service:
   - re-parenting a hull unit rewrites the subtree path; a unit cannot become its own descendant;
   - nest cut with a plate of the wrong grade or thickness, or a plate on hold, is rejected;
   - forward and backward heat traceability on seeded data;
+  - qualification status: valid, expiring, expired, missing document;
+  - erection out of sequence rejected; drawing revision release flags parts and blocks packages with cut parts;
+  - weld record rejected for each scope mismatch (process, joint type, material group, thickness, position), for an expired qualification, for lapsed continuity, and for a quarantined consumable lot;
+  - NDT reject → joint in repair, blocking issue, sampling extension proposal;
+  - dimensional point out of tolerance → blocking issue on the erection package;
+  - inspection request inside the notice period rejected; hold-point issue closes only when every hold party accepts; a surveyor cannot see another project;
+  - spool cannot reach `ndt_accepted` with an unaccepted joint; quantity progress from installed spools and pulled cables;
+  - test readiness lists every missing prerequisite; mechanical completion refused with an open A punch item; delivery refused with open A/B items;
 - import tests with the sample files.
 
-A `ShipbuildingDemoSeeder` (one small tug and one block-built bulk carrier) gives the pages and tests realistic data, matching the existing demo seeders.
+The existing **Commercial shipyard** example company (`ShipyardDemoSeeder`) grows with every phase, so each new page has realistic data and the generic demo tests keep covering it.
 
 ---
 
-## 6. Open decisions
+## 9. Open decisions
 
 | # | Decision | Proposed default |
 |---|---|---|
 | 1 | Offline capture on tablets | Phase 1–2B online kiosks; evaluate `mobile/` offline queue separately |
-| 2 | Workforce module (skills, crews, certificates) | Needed before Phase 3; obtain upstream module or build in-namespace |
+| 2 | Workforce module (skills, crews, certificates) | **Decided:** trades and qualifications in the shipbuilding namespace (§2.3) |
 | 3 | Planner role | Add once the yard's roles are known |
 | 4 | Planned-hours curve | Linear spread first; S-shaped curve per stage later |
 | 5 | Work packages excluded from `work_orders_all` | Yes, via a `where` on the shape, once the server-paginated list exists |
 | 6 | CAD and nesting software | Neutral CSV/Excel imports until chosen |
 | 7 | Units for weights | Tonnes for units and packages, kilograms for parts, consistently |
+| 8 | Class society and welding standard | Needed before Phase 3: decides qualification rules (ISO 9606-1 / ISO 15614-1 assumed) |
+| 9 | Surveyor and owner access | Proposed: they log in with the limited roles in §5.2; alternative: the yard records their sign-off |
+| 10 | Numbering conventions | SFI for systems assumed; weld joint, zone, spool and cable numbers imported as given |
+| 11 | NDT sampling extension rule | Two extra joints per reject, same welder and WPS; configurable per project |
 
 ---
 
-## 7. Delivery order
+## 10. Delivery order
 
-1. Phase 0: `ServerTable` component and paginated endpoint pattern; `ShipbuildingServiceProvider`, folders, `shipbuilding` tab.
-2. Phase 1a: vessel types, vessels, projects, milestones (CRUD, pages, tests, imports).
-3. Phase 1b: work packages + dependencies + critical path + Gantt; job card hook.
-4. Phase 1c: facilities, reservations, facility planner.
-5. Phase 1d: progress calculations, weekly snapshots, project dashboard.
-6. Phase 2B-a: unit levels, hull units, explorer, parts, imports.
-7. Phase 2B-b: steel specs, steel lot details, receiving rules.
-8. Phase 2B-c: nests, nest parts, remnants, cutting station flow.
-9. Phase 2B-d: traceability service and page, KPIs, demo seeder.
+1. Phase 0a: `ShipbuildingServiceProvider`, folders, routes file, migrations folder, `shipbuilding` tab, menu group and landing page.
+2. Phase 0b: `ServerTable` component and paginated endpoint pattern.
+3. Phase 0c: trades, worker profiles, qualification types, worker qualifications, expiry alerts.
+4. Phase 1a: vessel types, vessels, projects, milestones (CRUD, pages, tests, imports).
+5. Phase 1b: work packages + dependencies + critical path + Gantt; job card hook.
+6. Phase 1c: facilities, reservations, facility planner.
+7. Phase 1d: progress calculations (incl. quantity method), weekly snapshots, trade loading, project dashboard.
+8. Phase 2B-a: unit levels, hull units, explorer, parts, imports.
+9. Phase 2B-b: steel specs, steel lot details, receiving rules.
+10. Phase 2B-c: nests, nest parts, remnants, cutting station flow, forming.
+11. Phase 2B-d: traceability service and page, erection sequence, drawing register and change impact, KPIs.
+12. Phase 3a: WPS, PQR, welder scopes, continuity.
+13. Phase 3b: weld joints, weld records with qualification check, weld map.
+14. Phase 3c: NDT requests and results, dimensional control, issue links.
+15. Phase 3d: ITP templates, inspection requests, hold points, surveyor and owner roles.
+16. Phase 4a: zones, systems, equipment with preservation.
+17. Phase 4b: pipe spools and cables, quantity progress feeds, operator flows.
+18. Phase 5a: test procedures, tests, readiness rule, punch list.
+19. Phase 5b: system completions, trial campaigns, delivery dossier.
 
 Each step is a separate pull request against the `shipbuilding` branch, with its migrations, Form Requests, tests, translations (en and pl) and a `CHANGELOG.md` entry.

@@ -7226,5 +7226,11 @@
     "Quality permissions can only be granted to a personal account, not a shared workstation login.": "Quyền hạn chất lượng chỉ có thể cấp cho tài khoản cá nhân, không cấp cho tài khoản đăng nhập máy trạm dùng chung.",
     "Commercial shipyard": "Nhà máy đóng tàu thương mại",
     "Shipbuilding — steel hull construction": "Đóng tàu — chế tạo thân tàu thép",
-    "Steel hulls built block by block for a series of coastal cargo ships and a harbour tug. Plate is primed and CNC-cut, welded into panels and web frames, assembled into blocks, NDT-tested and coated, then erected on the building berth. Heat-traceable steel and a four-level BOM from ring section to cut part.": "Thân tàu thép được đóng theo phương pháp phân đoạn cho loạt tàu hàng ven biển và một tàu lai dắt cảng. Thép tấm được sơn lót và cắt CNC, hàn thành panel và khung sườn khỏe, lắp ráp thành phân đoạn, kiểm tra NDT và sơn phủ, sau đó lắp dựng trên triền đà. Thép truy xuất theo số mẻ nấu và BOM bốn cấp từ tổng đoạn vòng đến chi tiết cắt."
+    "Steel hulls built block by block for a series of coastal cargo ships and a harbour tug. Plate is primed and CNC-cut, welded into panels and web frames, assembled into blocks, NDT-tested and coated, then erected on the building berth. Heat-traceable steel and a four-level BOM from ring section to cut part.": "Thân tàu thép được đóng theo phương pháp phân đoạn cho loạt tàu hàng ven biển và một tàu lai dắt cảng. Thép tấm được sơn lót và cắt CNC, hàn thành panel và khung sườn khỏe, lắp ráp thành phân đoạn, kiểm tra NDT và sơn phủ, sau đó lắp dựng trên triền đà. Thép truy xuất theo số mẻ nấu và BOM bốn cấp từ tổng đoạn vòng đến chi tiết cắt.",
+    "Shipbuilding": "Đóng tàu",
+    "Projects, hull construction, welding, outfitting and commissioning for newbuild vessels.": "Dự án, đóng thân tàu, hàn, lắp đặt trang thiết bị và chạy thử cho tàu đóng mới.",
+    "No shipbuilding pages are available yet.": "Chưa có trang đóng tàu nào.",
+    "Could not load the list. Try again.": "Không thể tải danh sách. Vui lòng thử lại.",
+    "The :attribute filter may not be longer than 200 characters.": "Bộ lọc :attribute không được dài quá 200 ký tự.",
+    "The :attribute filter is not valid.": "Bộ lọc :attribute không hợp lệ."
 }

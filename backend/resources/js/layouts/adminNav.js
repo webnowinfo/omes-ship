@@ -243,6 +243,20 @@ export const ADMIN_GROUPS = [
         ],
     },
     {
+        // The shipyard area (docs/shipbuilding/). One tab gates all of it; the
+        // landing page lists its pages, and each phase adds entries here.
+        key: 'shipbuilding',
+        order: 75,
+        tab: 'shipbuilding',
+        label: 'Shipbuilding',
+        icon: 'cube',
+        lucide: 'ship',
+        match: ['/admin/shipbuilding'],
+        children: [
+            { label: 'Overview', href: '/admin/shipbuilding', match: ['/admin/shipbuilding'], exact: true, tab: 'shipbuilding', lucide: 'layout-grid' },
+        ],
+    },
+    {
         key: 'webhooks',
         order: 90,
         label: 'Webhooks',

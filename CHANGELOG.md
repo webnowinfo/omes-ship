@@ -9,6 +9,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- **Shipbuilding area (Phase 0 of `docs/shipbuilding/`).** A **Shipbuilding** menu group
+  and landing page under `/admin/shipbuilding`, gated by a new `shipbuilding` admin tab
+  (granted to Admin; supervisors through *Settings → Access*). The shipyard code lives in
+  its own namespace (`App\Shipbuilding`), migrations folder and routes file, wired in by
+  `ShipbuildingServiceProvider`.
+- **Server-side lists.** `ResourceTable` accepts an `endpoint` instead of a synced
+  `shape`, for tables too large to load whole: the browser holds one page, and search,
+  sort and column filters run in SQL through `ServerTableQuery` with a per-endpoint
+  column allowlist. `DataTable` gained the matching `server` mode. Existing lists are
+  unchanged.
+
 - **Shipyard example company** (*Commercial shipyard*), offered on the first-run
   onboarding screen and in *Settings → Data* next to the other four. A yard building
   steel hulls block by block: eight shops in the order steel moves (pre-treatment,

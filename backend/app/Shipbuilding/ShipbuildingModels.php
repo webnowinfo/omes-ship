@@ -1,0 +1,15 @@
+<?php
+
+namespace App\Shipbuilding;
+
+/**
+ * The shipbuilding models that soft-delete, keyed by table — merged into
+ * `SoftDeleteRegistry` through the `softdeletes.models` filter.
+ *
+ * Every new deletable shipbuilding model is added here (CLAUDE.md hard rule 9).
+ */
+final class ShipbuildingModels
+{
+    /** @var array<string, class-string> */
+    public const SOFT_DELETES = [];
+}

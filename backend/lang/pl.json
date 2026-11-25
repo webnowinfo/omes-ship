@@ -7499,5 +7499,11 @@
     "Online updates are disabled on this installation.": "Aktualizacje online są wyłączone w tej instalacji.",
     "Commercial shipyard": "Stocznia produkcyjna",
     "Shipbuilding — steel hull construction": "Przemysł stoczniowy — budowa stalowych kadłubów",
-    "Steel hulls built block by block for a series of coastal cargo ships and a harbour tug. Plate is primed and CNC-cut, welded into panels and web frames, assembled into blocks, NDT-tested and coated, then erected on the building berth. Heat-traceable steel and a four-level BOM from ring section to cut part.": "Stalowe kadłuby budowane metodą sekcyjną dla serii przybrzeżnych drobnicowców i holownika portowego. Blachy są gruntowane i cięte na CNC, spawane w panele i wręgi ramowe, montowane w sekcje, badane NDT i malowane, a następnie montowane na pochylni. Stal identyfikowalna po numerze wytopu i czteropoziomowa struktura BOM od sekcji pierścieniowej do wyciętego detalu."
+    "Steel hulls built block by block for a series of coastal cargo ships and a harbour tug. Plate is primed and CNC-cut, welded into panels and web frames, assembled into blocks, NDT-tested and coated, then erected on the building berth. Heat-traceable steel and a four-level BOM from ring section to cut part.": "Stalowe kadłuby budowane metodą sekcyjną dla serii przybrzeżnych drobnicowców i holownika portowego. Blachy są gruntowane i cięte na CNC, spawane w panele i wręgi ramowe, montowane w sekcje, badane NDT i malowane, a następnie montowane na pochylni. Stal identyfikowalna po numerze wytopu i czteropoziomowa struktura BOM od sekcji pierścieniowej do wyciętego detalu.",
+    "Shipbuilding": "Budownictwo okrętowe",
+    "Projects, hull construction, welding, outfitting and commissioning for newbuild vessels.": "Projekty, budowa kadłuba, spawanie, wyposażanie i rozruch nowo budowanych jednostek.",
+    "No shipbuilding pages are available yet.": "Nie ma jeszcze stron budownictwa okrętowego.",
+    "Could not load the list. Try again.": "Nie udało się wczytać listy. Spróbuj ponownie.",
+    "The :attribute filter may not be longer than 200 characters.": "Filtr :attribute nie może być dłuższy niż 200 znaków.",
+    "The :attribute filter is not valid.": "Filtr :attribute jest nieprawidłowy."
 }
