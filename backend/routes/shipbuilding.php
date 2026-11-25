@@ -1,8 +1,12 @@
 <?php
 
+use App\Shipbuilding\Http\Controllers\MilestoneController;
+use App\Shipbuilding\Http\Controllers\ProjectController;
 use App\Shipbuilding\Http\Controllers\QualificationTypeController;
 use App\Shipbuilding\Http\Controllers\ShipbuildingHomeController;
 use App\Shipbuilding\Http\Controllers\TradeController;
+use App\Shipbuilding\Http\Controllers\VesselController;
+use App\Shipbuilding\Http\Controllers\VesselTypeController;
 use App\Shipbuilding\Http\Controllers\WorkerQualificationController;
 use App\Shipbuilding\Http\Controllers\WorkforceController;
 use Illuminate\Support\Facades\Route;
@@ -32,3 +36,15 @@ Route::resource('qualifications', WorkerQualificationController::class)->only(['
     ->parameters(['qualifications' => 'qualification']);
 Route::post('qualifications/{qualification}/certificate', [WorkerQualificationController::class, 'uploadCertificate'])->name('qualifications.certificate.store');
 Route::get('qualifications/{qualification}/certificate', [WorkerQualificationController::class, 'downloadCertificate'])->name('qualifications.certificate.show');
+
+// Phase 1a — vessels, projects and milestones.
+Route::resource('vessel-types', VesselTypeController::class)->only(['index', 'store', 'update', 'destroy']);
+Route::post('vessel-types/{vessel_type}/toggle-active', [VesselTypeController::class, 'toggleActive'])->name('vessel-types.toggle-active');
+
+Route::get('vessels/rows', [VesselController::class, 'rows'])->name('vessels.rows');
+Route::resource('vessels', VesselController::class)->only(['index', 'store', 'update', 'destroy']);
+
+Route::get('projects/rows', [ProjectController::class, 'rows'])->name('projects.rows');
+Route::resource('projects', ProjectController::class)->only(['index', 'show', 'store', 'update', 'destroy']);
+Route::post('projects/{project}/milestones/standard', [MilestoneController::class, 'addStandard'])->name('projects.milestones.standard');
+Route::resource('projects.milestones', MilestoneController::class)->only(['store', 'update', 'destroy']);

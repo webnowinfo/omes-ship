@@ -23,6 +23,15 @@ class ShipbuildingHomeController extends Controller
     {
         return [
             [
+                'title' => 'Projects',
+                'description' => 'Newbuild, repair and conversion contracts, the vessels they are for, and their milestones.',
+                'items' => [
+                    ['label' => 'Projects', 'href' => '/admin/shipbuilding/projects', 'icon' => 'folder-kanban'],
+                    ['label' => 'Vessels', 'href' => '/admin/shipbuilding/vessels', 'icon' => 'ship'],
+                    ['label' => 'Vessel types', 'href' => '/admin/shipbuilding/vessel-types', 'icon' => 'list'],
+                ],
+            ],
+            [
                 'title' => 'Workforce',
                 'description' => 'Trades, subcontractor personnel and the qualifications each worker holds.',
                 'items' => [

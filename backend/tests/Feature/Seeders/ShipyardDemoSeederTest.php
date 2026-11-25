@@ -10,6 +10,7 @@ use App\Models\MaterialLot;
 use App\Models\ProductType;
 use App\Models\User;
 use App\Models\WorkOrder;
+use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\Trade;
 use App\Shipbuilding\Models\WorkerProfile;
 use App\Shipbuilding\Models\WorkerQualification;
@@ -165,6 +166,28 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertSame(WorkerProfile::count(), WorkerProfile::whereNotNull('badge_no')->count());
     }
 
+    public function test_the_hulls_are_projects_with_milestones(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+
+        $this->assertEqualsCanonicalizing(
+            ['NB-118', 'NB-119', 'NB-121', 'NB-122', 'RP-2026-031'],
+            Project::pluck('code')->all(),
+        );
+
+        foreach (Project::where('type', 'newbuild')->get() as $project) {
+            $this->assertEqualsWithDelta(100.0, (float) $project->milestones()->sum('payment_pct'), 0.001, "{$project->code} payments do not add up to 100 %.");
+            $this->assertSame(6, $project->milestones()->count(), "{$project->code} lacks a standard milestone.");
+        }
+
+        // NB-118's launching is forecast ten days behind plan.
+        $launching = Project::where('code', 'NB-118')->first()->milestones()->where('type', 'launching')->first();
+        $this->assertSame(10, $launching->slipDays());
+
+        // The repair job is on a visiting ship, not one of the yard's newbuilds.
+        $this->assertFalse(Project::where('code', 'RP-2026-031')->first()->vessel->built_by_us);
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);
@@ -188,6 +211,9 @@ class ShipyardDemoSeederTest extends TestCase
             'workers' => WorkerProfile::count(),
             'qualifications' => WorkerQualification::count(),
             'scans' => DB::table('attachments')->where('entity_type', WorkerQualification::ATTACHMENT_ENTITY)->count(),
+            'vessels' => DB::table('sb_vessels')->count(),
+            'projects' => Project::count(),
+            'milestones' => DB::table('sb_milestones')->count(),
         ];
     }
 }

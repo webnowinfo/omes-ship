@@ -316,6 +316,7 @@ Then restart Reverb and any queue workers so they load the new code.
 | Pages work but nothing updates live | Reverb is not running, `REVERB_HOST` is not `127.0.0.1`, or the web server does not proxy `/app/` to Reverb's port (8080, or 8090 locally; see [Running Reverb on a local development machine](#running-reverb-on-a-local-development-machine)). Check the browser console for WebSocket errors. Run `php artisan config:clear` after editing `.env`. |
 | HTTP 500 right after install, or "Permission denied" in logs | The web server cannot write to `backend/storage` or `backend/bootstrap/cache`. |
 | Scheduled data (e.g. OEE) never appears | The scheduler is not running — see [Background processes](#background-processes). |
+| "ADMIN_USERNAME, ADMIN_EMAIL, or ADMIN_PASSWORD is not configured" when resetting or replacing the example company | Both wipe the database and re-create the admin account from these three `.env` values. Set them in `backend/.env` (see `.env.example`), run `php artisan config:clear`, and log in with them afterwards. |
 
 Logs are in `backend/storage/logs/`.
 

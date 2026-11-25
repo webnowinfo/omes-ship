@@ -29,8 +29,11 @@ use App\Models\Worker;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderPlacement;
 use App\Models\Workstation;
+use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\QualificationType;
 use App\Shipbuilding\Models\Trade;
+use App\Shipbuilding\Models\Vessel;
+use App\Shipbuilding\Models\VesselType;
 use App\Shipbuilding\Models\WorkerProfile;
 use App\Shipbuilding\Models\WorkerQualification;
 use Illuminate\Database\Seeder;
@@ -98,6 +101,107 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedInspectionPlans($materials);
         $this->seedOeeRecords($lines);
         $this->seedWorkforce();
+        $this->seedProjects();
+    }
+
+    // ── Vessels, projects and milestones (Shipbuilding Phase 1a) ─────────────
+
+    /**
+     * The hulls the yard already builds in this demo (NB-118/119 cargo pair,
+     * NB-121 tug, NB-122 service vessel waiting on steel) as vessels and
+     * projects, plus one visiting ship in for repair. Milestone dates are
+     * relative to today, so slip against plan reads the same whenever the demo
+     * is loaded.
+     */
+    private function seedProjects(): void
+    {
+        $types = [];
+        foreach ([
+            'GEN_CARGO' => 'General cargo ship', 'TUG' => 'Harbour tug', 'SOV' => 'Service operation vessel',
+            'BULK' => 'Bulk carrier', 'FERRY' => 'Ferry',
+        ] as $code => $name) {
+            $types[$code] = VesselType::updateOrCreate(['code' => $code], ['name' => $name, 'is_active' => true]);
+        }
+
+        $customer = fn (string $code) => Customer::where('code', $code)->value('id');
+        $today = now()->startOfDay();
+        $day = fn (?int $offset) => $offset === null ? null : $today->copy()->addDays($offset)->toDateString();
+
+        // hull => [vessel, project, milestones: type => [planned, forecast, actual, payment %, contractual]]
+        $fleet = [
+            'NB-118' => [
+                ['name' => 'Nordic Trader', 'imo_no' => '9074729', 'type' => 'GEN_CARGO', 'class_society' => 'DNV', 'class_notation' => '1A General cargo carrier, ICE-1A', 'flag' => 'MT',
+                    'loa_m' => 89.95, 'beam_m' => 15.40, 'depth_m' => 7.60, 'design_draft_m' => 6.10, 'lightship_t' => 1850, 'dwt_t' => 5200, 'gt' => 3990],
+                ['name' => 'Coastal cargo ship 5,200 dwt — first of series', 'customer' => 'CUST-NORDCARGO', 'series_code' => 'CC-5200', 'status' => 'active',
+                    'contract' => -420, 'start' => -330, 'end' => 150, 'budget_hours' => 185000, 'contract_value' => 24500000],
+                ['contract' => [-420, null, -420, 10, true], 'steel_cutting' => [-330, null, -328, null, false], 'keel_laying' => [-200, null, -196, 20, false],
+                    'launching' => [30, 40, null, 30, false], 'sea_trials' => [125, 135, null, null, false], 'delivery' => [150, 160, null, 40, true]],
+            ],
+            'NB-119' => [
+                ['name' => null, 'imo_no' => null, 'type' => 'GEN_CARGO', 'class_society' => 'DNV', 'class_notation' => '1A General cargo carrier, ICE-1A', 'flag' => 'MT',
+                    'loa_m' => 89.95, 'beam_m' => 15.40, 'depth_m' => 7.60, 'design_draft_m' => 6.10, 'dwt_t' => 5200],
+                ['name' => 'Coastal cargo ship 5,200 dwt — second of series', 'customer' => 'CUST-NORDCARGO', 'series_code' => 'CC-5200', 'status' => 'active',
+                    'contract' => -420, 'start' => -150, 'end' => 330, 'budget_hours' => 176000, 'contract_value' => 24500000],
+                ['contract' => [-420, null, -420, 10, true], 'steel_cutting' => [-150, null, -150, null, false], 'keel_laying' => [-10, 12, null, 20, false],
+                    'launching' => [150, null, null, 30, false], 'sea_trials' => [300, null, null, null, false], 'delivery' => [330, null, null, 40, true]],
+            ],
+            'NB-121' => [
+                ['name' => 'Gdańsk Tug 7', 'imo_no' => null, 'type' => 'TUG', 'class_society' => 'PRS', 'class_notation' => 'KM Tug, Fire-fighting ship 1', 'flag' => 'PL',
+                    'loa_m' => 32.00, 'beam_m' => 12.20, 'depth_m' => 5.10, 'design_draft_m' => 4.90, 'gt' => 420],
+                ['name' => '32 m ASD harbour tug', 'customer' => 'CUST-HARBOURTOW', 'series_code' => null, 'status' => 'active',
+                    'contract' => -200, 'start' => -90, 'end' => 100, 'budget_hours' => 42000, 'contract_value' => 7800000],
+                ['contract' => [-200, null, -200, 20, true], 'steel_cutting' => [-90, null, -88, null, false], 'keel_laying' => [5, 5, null, 30, false],
+                    'launching' => [60, null, null, null, false], 'sea_trials' => [90, null, null, null, false], 'delivery' => [100, null, null, 50, true]],
+            ],
+            'NB-122' => [
+                ['name' => null, 'imo_no' => null, 'type' => 'SOV', 'class_society' => 'DNV', 'class_notation' => '1A Offshore service vessel, DYNPOS(AUTR)', 'flag' => 'NO',
+                    'loa_m' => 70.00, 'beam_m' => 16.80],
+                ['name' => 'Service operation vessel for offshore wind', 'customer' => 'CUST-WINDSERVICE', 'series_code' => null, 'status' => 'planning',
+                    'contract' => -30, 'start' => 60, 'end' => 610, 'budget_hours' => 260000, 'contract_value' => 38000000],
+                ['contract' => [-30, null, -30, 15, true], 'steel_cutting' => [60, 75, null, 15, false], 'keel_laying' => [200, null, null, 20, false],
+                    'launching' => [400, null, null, 20, false], 'sea_trials' => [560, null, null, null, false], 'delivery' => [610, null, null, 30, true]],
+            ],
+        ];
+
+        foreach ($fleet as $hull => [$v, $p, $milestones]) {
+            $vessel = Vessel::updateOrCreate(['hull_no' => $hull], [
+                ...collect($v)->except('type')->all(),
+                'vessel_type_id' => $types[$v['type']]->id,
+                'built_by_us' => true,
+            ]);
+
+            $project = Project::updateOrCreate(['code' => $hull], [
+                'name' => $p['name'], 'type' => 'newbuild', 'vessel_id' => $vessel->id, 'customer_id' => $customer($p['customer']),
+                'series_code' => $p['series_code'], 'status' => $p['status'], 'contract_signed_at' => $day($p['contract']),
+                'planned_start_date' => $day($p['start']), 'planned_end_date' => $day($p['end']),
+                'budget_hours' => $p['budget_hours'], 'contract_value' => $p['contract_value'], 'currency' => 'EUR',
+            ]);
+
+            $order = 10;
+            foreach ($milestones as $type => [$planned, $forecast, $actual, $payment, $contractual]) {
+                $project->milestones()->updateOrCreate(['type' => $type], [
+                    'name' => \App\Shipbuilding\Models\Milestone::DEFAULT_NAMES[$type],
+                    'planned_date' => $day($planned), 'forecast_date' => $day($forecast), 'actual_date' => $day($actual),
+                    'payment_pct' => $payment, 'is_contractual' => $contractual,
+                    'invoiced_at' => $actual !== null && $payment ? $day($actual + 7) : null,
+                    'sort_order' => $order,
+                ]);
+                $order += 10;
+            }
+        }
+
+        // A visiting ship in for docking: a repair project on someone else's vessel.
+        $tern = Vessel::updateOrCreate(['imo_no' => '9321483'], [
+            'name' => 'Baltic Tern', 'hull_no' => null, 'vessel_type_id' => $types['TUG']->id, 'class_society' => 'BV', 'flag' => 'PL',
+            'loa_m' => 28.50, 'beam_m' => 10.40, 'design_draft_m' => 4.20, 'gt' => 310, 'built_by_us' => false,
+        ]);
+        $repair = Project::updateOrCreate(['code' => 'RP-2026-031'], [
+            'name' => 'Baltic Tern — five-year docking survey and propeller repair', 'type' => 'repair', 'vessel_id' => $tern->id,
+            'customer_id' => $customer('CUST-HARBOURTOW'), 'status' => 'planning', 'contract_signed_at' => $day(-5),
+            'planned_start_date' => $day(14), 'planned_end_date' => $day(32), 'budget_hours' => 2400, 'contract_value' => 310000, 'currency' => 'EUR',
+        ]);
+        $repair->milestones()->updateOrCreate(['type' => 'custom', 'name' => 'Docking'], ['planned_date' => $day(14), 'sort_order' => 10]);
+        $repair->milestones()->updateOrCreate(['type' => 'delivery'], ['name' => 'Redelivery', 'planned_date' => $day(32), 'is_contractual' => true, 'payment_pct' => 100, 'sort_order' => 20]);
     }
 
     // ── Workforce (Shipbuilding Phase 0c) ────────────────────────────────────

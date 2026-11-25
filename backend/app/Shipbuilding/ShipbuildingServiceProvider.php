@@ -3,6 +3,7 @@
 namespace App\Shipbuilding;
 
 use App\Extension\FilterRegistry;
+use App\Support\ModuleRegistry;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
@@ -42,6 +43,12 @@ class ShipbuildingServiceProvider extends ServiceProvider
                 'default' => false,
             ],
         ]);
+
+        // Shipbuilding imports on Admin → Import — only while the module is on,
+        // so a plant that never builds ships is not offered vessel imports.
+        $filters->addFilter('import.entities', fn (array $entities) => ModuleRegistry::isModuleEnabled(self::TAB)
+            ? [...$entities, Importers\VesselImporter::class, Importers\ProjectImporter::class, Importers\MilestoneImporter::class]
+            : $entities);
 
         // Deletable shipbuilding entities join the Trash page and the
         // soft-delete aware validation like any core model.

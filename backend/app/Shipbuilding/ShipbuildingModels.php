@@ -15,5 +15,9 @@ final class ShipbuildingModels
         'sb_trades' => Models\Trade::class,
         'sb_qualification_types' => Models\QualificationType::class,
         'sb_worker_qualifications' => Models\WorkerQualification::class,
+        'sb_vessel_types' => Models\VesselType::class,
+        'sb_vessels' => Models\Vessel::class,
+        'sb_projects' => Models\Project::class,
+        'sb_milestones' => Models\Milestone::class,
     ];
 }

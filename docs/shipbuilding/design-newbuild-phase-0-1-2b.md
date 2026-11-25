@@ -340,13 +340,18 @@ All admin pages under `/admin/shipbuilding/...`, gated by a new `TabRegistry` ta
 | Trade loading | `/admin/shipbuilding/resource-loading` | weekly demand vs capacity per trade, for one project or the whole yard; overloaded weeks highlighted |
 | Operator job card | existing operator work order page | extended through the `display.operator.work_order.sections` hook: project, block, drawings, budget vs booked hours |
 
+**Built in Phase 1a:** vessel types, vessels (server-paginated register with IMO check-digit validation; delete refused while projects reference the vessel), projects (server-paginated list, `?vessel=` deep link) and the project page with its milestones (slip in days against actual, else forecast; payment shares capped at 100 % per project; "Add standard milestones" creates the six newbuild milestones). The Gantt, work packages, facilities and progress tabs follow in Phases 1b–1d. `Project::milestones()` is deliberately unordered — PostgreSQL rejects an `ORDER BY` next to the aggregates run over it — and lists order it where they load it.
+
 ### 3.5 Imports
 
-Register importers through the existing `import.entities` filter (`AbstractEntityImporter`), so they appear under **Admin → Import** with mapping profiles and sample files:
+Register importers through the existing `import.entities` filter (`AbstractEntityImporter`), so they appear under **Admin → Import** with mapping profiles and sample files — only while the Shipbuilding module is on:
 
-- vessels
-- work packages (with optional predecessor code column)
-- milestones
+- vessels — **built (1a)**: identified by hull number or IMO number; vessel type and owner matched by code or name
+- projects — **built (1a)**: identified by code; vessel matched by hull number, IMO number or name; customer by code or name
+- milestones — **built (1a)**: standard milestones matched by project and type, custom ones by project and name; the 100 % payment cap applies
+- work packages (with optional predecessor code column) — Phase 1b
+
+The three share `App\Shipbuilding\Importers\ShipbuildingImporter`: each row is validated with the form rules, then inserted, updated or skipped per the chosen strategy in its own transaction, and an unmapped column never blanks a stored value.
 
 ### 3.6 Permissions
 

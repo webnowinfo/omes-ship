@@ -17,6 +17,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Vessels, projects and milestones (Shipbuilding Phase 1a).** A **vessel register**
+  (hull and IMO number with check-digit validation, type, owner, class, flag, main
+  dimensions and tonnages), **vessel types**, and **projects** — newbuild, repair or
+  conversion — with customer, series, planned dates, man-hour budget and contract value.
+  Each project page lists its **milestones** (contract, steel cutting, keel laying,
+  launching, sea trials, delivery, or custom) with planned, forecast and actual dates,
+  days late or early against plan, and payment shares that may not exceed 100 %;
+  "Add standard milestones" creates the usual newbuild set. Vessels, projects and
+  milestones can be imported from CSV/Excel under *Admin → Import*. The shipyard example
+  company now includes its hulls as projects and a visiting ship in for repair.
 - **Shipyard workforce (Phase 0c).** Under *Shipbuilding*: **Trades** and **Qualification
   types** (welding, NDT, lifting, safety; default validity, warning window, whether a
   certificate scan is required), a **Workforce** list that gives each worker a trade,
