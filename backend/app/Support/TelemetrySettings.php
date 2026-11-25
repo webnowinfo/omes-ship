@@ -65,6 +65,18 @@ class TelemetrySettings
     }
 
     /**
+     * True when the environment switches reporting off (OPENMES_TELEMETRY=false),
+     * e.g. an offline / air-gapped deployment. The admin's choice can then have
+     * no effect, so the installer and settings screens hide the toggle.
+     */
+    public static function forcedOff(): bool
+    {
+        $env = config('telemetry.enabled');
+
+        return $env !== null && ! self::truthy($env);
+    }
+
+    /**
      * The stored choice: true/false when known, null when unreadable.
      *
      * Both unknowns answer the same way, for different reasons. "No row" means

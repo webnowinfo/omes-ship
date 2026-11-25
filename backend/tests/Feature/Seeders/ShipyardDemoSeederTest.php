@@ -1,0 +1,171 @@
+<?php
+
+namespace Tests\Feature\Seeders;
+
+use App\Models\BomItem;
+use App\Models\Issue;
+use App\Models\Line;
+use App\Models\Material;
+use App\Models\MaterialLot;
+use App\Models\ProductType;
+use App\Models\User;
+use App\Models\WorkOrder;
+use App\Support\DemoDatasetRegistry;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Database\Seeders\ShipyardDemoSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * The shipyard example tells one story: steel moving from the stockyard
+ * through cutting, panels and blocks to the berth, traced by heat number.
+ * The generic demo tests (backlog, horizon, customers, …) cover what every
+ * example must do; these cover what only this one claims.
+ */
+class ShipyardDemoSeederTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const LIVE = [Issue::STATUS_OPEN, Issue::STATUS_ACKNOWLEDGED];
+
+    public function test_it_is_offered_as_an_example_company(): void
+    {
+        $this->assertTrue(DemoDatasetRegistry::has('shipyard'));
+        $this->assertSame('Commercial shipyard', DemoDatasetRegistry::labelFor('shipyard'));
+        $this->assertContains(ShipyardDemoSeeder::class, DemoDatasetRegistry::seedersFor('shipyard'));
+    }
+
+    public function test_the_onboarding_installs_the_shipyard(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('Admin');
+        DB::table('system_settings')->updateOrInsert(['key' => 'onboarding_completed'], ['value' => json_encode(false)]);
+
+        $this->actingAs($admin)
+            ->post(route('onboarding.store'), ['dataset' => 'shipyard'])
+            ->assertRedirect(route('admin.dashboard'));
+
+        $this->assertSame(
+            ['BERTH', 'BLOCK', 'COATING', 'NCCUT', 'PANEL', 'PIPE', 'PRETREAT', 'SUBASM'],
+            Line::orderBy('code')->pluck('code')->all(),
+        );
+        $this->assertSame('shipyard', json_decode(DB::table('system_settings')->where('key', 'sample_data_loaded')->value('value'), true));
+    }
+
+    public function test_the_bom_runs_four_manufactured_levels_from_ring_section_to_plate(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+
+        // ring section → double-bottom block → panel → cut part → hull plate
+        $chain = ['RING-HOLD' => 'SY-BLK-DB', 'BLK-DB' => 'SY-PANEL', 'SY_PANEL' => 'SY-PART', 'SY_PART' => 'MAT-PL-AH36-12'];
+
+        foreach ($chain as $productCode => $materialCode) {
+            $template = ProductType::where('code', $productCode)->firstOrFail()->processTemplates()->firstOrFail();
+            $material = Material::where('code', $materialCode)->firstOrFail();
+
+            $this->assertTrue(
+                BomItem::where('process_template_id', $template->id)->where('material_id', $material->id)->exists(),
+                "{$productCode} does not consume {$materialCode}.",
+            );
+        }
+
+        // Every manufactured level explodes into the routing that makes it.
+        foreach (['SY-BLK-DB', 'SY-PANEL', 'SY-PART'] as $code) {
+            $material = Material::where('code', $code)->firstOrFail();
+            $this->assertTrue($material->is_manufactured, "{$code} is not marked as manufactured.");
+            $this->assertNotNull($material->producing_process_template_id, "{$code} has no producing routing.");
+        }
+    }
+
+    public function test_every_bom_line_points_at_a_step_of_its_own_routing(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+
+        foreach (BomItem::all() as $item) {
+            $this->assertNotNull($item->template_step_id, "BOM line for material {$item->material_id} has no step.");
+            $this->assertSame(
+                $item->process_template_id,
+                (int) DB::table('template_steps')->where('id', $item->template_step_id)->value('process_template_id'),
+            );
+        }
+    }
+
+    public function test_each_issue_is_filed_against_the_product_and_step_it_names(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+        $contexts = ShipyardDemoSeeder::issueContexts();
+
+        $issues = Issue::with('workOrder.productType')->get();
+        $this->assertCount(count($contexts), $issues);
+
+        foreach ($issues as $issue) {
+            $context = $contexts[$issue->title];
+            $this->assertSame($context['product'], $issue->workOrder->productType->code, "\"{$issue->title}\" is on the wrong product.");
+
+            $template = $issue->workOrder->productType->processTemplates()->firstOrFail();
+            $this->assertTrue(
+                DB::table('template_steps')->where('process_template_id', $template->id)->where('name', $context['step'])->whereNull('deleted_at')->exists(),
+                "\"{$issue->title}\" names step \"{$context['step']}\", which its routing does not have.",
+            );
+        }
+    }
+
+    public function test_only_running_orders_are_blocked_and_each_has_a_live_issue(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+
+        $blocked = WorkOrder::where('status', WorkOrder::STATUS_BLOCKED)->get();
+        $this->assertGreaterThanOrEqual(2, $blocked->count(), 'The NDT finding and the dimensional deviation should each stop a block.');
+
+        foreach ($blocked as $order) {
+            $this->assertNull($order->completed_at, "{$order->order_no} is blocked yet completed.");
+            $this->assertTrue(
+                Issue::where('work_order_id', $order->id)->whereIn('status', self::LIVE)->exists(),
+                "{$order->order_no} is blocked with no live issue behind it.",
+            );
+        }
+
+        // Something must still be running on the berth and in the yard.
+        $this->assertGreaterThan(0, WorkOrder::where('status', WorkOrder::STATUS_IN_PROGRESS)->count());
+    }
+
+    public function test_steel_without_a_3_2_certificate_is_held_in_quarantine(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+
+        $held = MaterialLot::where('lot_number', 'HEAT-AH36-7A2350')->firstOrFail();
+        $this->assertSame(MaterialLot::STATUS_QUARANTINE, $held->status);
+        $this->assertNotEmpty($held->hold_reason);
+
+        // Every other steel lot is released and carries its heat number.
+        $released = MaterialLot::where('lot_number', 'like', 'HEAT-%')->where('id', '!=', $held->id)->get();
+        $this->assertNotEmpty($released);
+        foreach ($released as $lot) {
+            $this->assertSame(MaterialLot::STATUS_RELEASED, $lot->status, "{$lot->lot_number} is not released.");
+        }
+    }
+
+    public function test_reseeding_is_idempotent(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+        $counts = [
+            'orders' => WorkOrder::count(),
+            'bom' => BomItem::count(),
+            'issues' => Issue::count(),
+            'lots' => MaterialLot::count(),
+            'steps' => DB::table('template_steps')->count(),
+        ];
+
+        $this->seed(ShipyardDemoSeeder::class);
+
+        $this->assertSame($counts, [
+            'orders' => WorkOrder::count(),
+            'bom' => BomItem::count(),
+            'issues' => Issue::count(),
+            'lots' => MaterialLot::count(),
+            'steps' => DB::table('template_steps')->count(),
+        ]);
+    }
+}

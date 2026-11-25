@@ -1,0 +1,1698 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Enums\RevisionLifecycle;
+use App\Enums\Tier;
+use App\Models\BomItem;
+use App\Models\Customer;
+use App\Models\InspectionPlan;
+use App\Models\Issue;
+use App\Models\IssueType;
+use App\Models\Line;
+use App\Models\MaintenanceEvent;
+use App\Models\MaintenanceSchedule;
+use App\Models\Material;
+use App\Models\MaterialLot;
+use App\Models\MaterialType;
+use App\Models\OeeRecord;
+use App\Models\ProcessSegment;
+use App\Models\ProcessTemplate;
+use App\Models\ProductRevision;
+use App\Models\ProductType;
+use App\Models\Shift;
+use App\Models\Tool;
+use App\Models\User;
+use App\Models\WorkOrder;
+use App\Models\WorkOrderPlacement;
+use App\Models\Workstation;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Spatie\Permission\Models\Role;
+
+/**
+ * Demo data for a commercial shipyard building steel hulls block by block.
+ *
+ * Unlike every other example company, nothing here is made in hundreds: the
+ * plant turns plate into cut parts, parts into panels and web frames, those
+ * into hull blocks, and blocks into ring sections on the building berth. Short
+ * cycles at the front of the yard (cutting, panels, pipe spools), multi-week
+ * jobs at the back (block assembly, coating, erection).
+ *
+ * What it covers, and why each matters on a screen:
+ *
+ *  - Eight shops in the order steel moves through the yard, 25 stations
+ *  - Three hulls in build — two sister cargo ships (NB-118, NB-119) and a
+ *    32 m harbour tug (NB-121) — plus the next contract (NB-122) in the backlog
+ *  - A four-level manufactured BOM: ring section → hull block → stiffened panel
+ *    → cut plate part → hull plate. The tug skips the block level and is built
+ *    as one unit, because small hulls are
+ *  - Heat-numbered steel lots, one held in quarantine for a missing 3.2
+ *    certificate, and incoming inspection plans for plate, profiles, welding
+ *    consumables and coatings
+ *  - Problems the yard actually stops for: NDT indications, a block out of
+ *    tolerance at the erection butt, worn plasma consumables, a crane fault,
+ *    hot work without a gas-free certificate
+ *  - Drawing revisions on the blocks, so the revision a block is built to is
+ *    visible
+ *
+ * Run with: `php artisan db:seed --class=ShipyardDemoSeeder`
+ *
+ * Upsert-safe throughout, so it can be re-run on top of itself.
+ */
+class ShipyardDemoSeeder extends Seeder
+{
+    use \Database\Seeders\Concerns\PlansStartedWorkInThePast;
+
+    /** Order numbers this seeder owns. */
+    private const ORDER_PREFIX = 'WO-SY-';
+
+    public function run(): void
+    {
+        $this->seedIssueTypes();
+        $lines = $this->seedLines();
+        $workstations = $this->seedWorkstations($lines);
+        $productTypes = $this->seedProductTypes();
+        $templates = $this->seedProcessTemplates($productTypes, $workstations);
+        $users = $this->seedUsers($lines);
+        $customers = $this->seedCustomers();
+        $this->seedWorkOrders($productTypes, $lines, $customers);
+        $this->seedMultiLinePlacements($lines);
+        $this->seedShifts($lines);
+        $materials = $this->seedMaterials($templates);
+        $this->seedBom($templates, $materials);
+        $this->seedProductRevisions($productTypes, $templates, $users);
+        $this->seedMaterialLots($materials);
+        $this->seedIssues($lines, $users);
+        $this->seedProcessSegments();
+        $tools = $this->seedTools();
+        $this->seedMaintenanceSchedulesAndEvents($lines, $workstations, $tools);
+        $this->seedInspectionPlans($materials);
+        $this->seedOeeRecords($lines);
+    }
+
+    // ── Issue types ──────────────────────────────────────────────────────────
+
+    private function seedIssueTypes(): void
+    {
+        $types = [
+            ['code' => 'WELD_DEFECT',       'name' => 'Weld Defect (NDT Indication)',     'severity' => 'HIGH',     'is_blocking' => true],
+            ['code' => 'DIM_DEVIATION',     'name' => 'Dimensional Deviation',            'severity' => 'HIGH',     'is_blocking' => true],
+            // Same definition as the machine shop's, so loading either dataset
+            // leaves the shared code unchanged.
+            ['code' => 'MATERIAL_CERT',     'name' => 'Material Certificate Missing',     'severity' => 'HIGH',     'is_blocking' => true],
+            ['code' => 'HEAT_MISMATCH',     'name' => 'Heat Number Mismatch',             'severity' => 'HIGH',     'is_blocking' => true],
+            ['code' => 'CRANE_DOWN',        'name' => 'Crane Unavailable',                'severity' => 'CRITICAL', 'is_blocking' => true],
+            ['code' => 'HOT_WORK_PERMIT',   'name' => 'Hot Work Permit / Gas-free Certificate', 'severity' => 'CRITICAL', 'is_blocking' => true],
+            ['code' => 'DRAWING_REV',       'name' => 'Drawing Revision Conflict',        'severity' => 'HIGH',     'is_blocking' => true],
+            ['code' => 'COATING_DFT',       'name' => 'Coating Out of Specification',     'severity' => 'MEDIUM',   'is_blocking' => false],
+            ['code' => 'DISTORTION',        'name' => 'Welding Distortion',               'severity' => 'MEDIUM',   'is_blocking' => false],
+            ['code' => 'PLASMA_CONSUMABLE', 'name' => 'Plasma Torch Consumables Worn',    'severity' => 'MEDIUM',   'is_blocking' => false],
+        ];
+
+        foreach ($types as $type) {
+            DB::table('issue_types')->updateOrInsert(
+                ['code' => $type['code']],
+                array_merge($type, ['is_active' => true])
+            );
+        }
+    }
+
+    // ── Lines (shops) ────────────────────────────────────────────────────────
+
+    /** @return array<string, Line> */
+    private function seedLines(): array
+    {
+        $defs = [
+            ['code' => 'PRETREAT', 'name' => 'Steel Stockyard & Pre-treatment', 'description' => 'Plates and profiles checked against mill certificates, straightened, shot-blasted and shop-primed'],
+            ['code' => 'NCCUT',    'name' => 'Plate & Profile Cutting',         'description' => 'CNC plasma and oxy-fuel cutting of nested plates, robotic profile cutting, plate rolling and pressing'],
+            ['code' => 'PANEL',    'name' => 'Panel Line',                      'description' => 'One-sided submerged-arc butt welding of flat panels, stiffener fitting and fillet welding'],
+            ['code' => 'SUBASM',   'name' => 'Sub-assembly Shop',               'description' => 'Web frames, floors, girders and brackets fitted and welded on the shop floor'],
+            ['code' => 'BLOCK',    'name' => 'Block Assembly Hall',             'description' => 'Flat and curved hull blocks assembled on jigs, NDT and dimensional control'],
+            ['code' => 'PIPE',     'name' => 'Pipe Shop',                       'description' => 'Pipe cutting, bending, spool welding and hydrostatic testing for on-block outfitting'],
+            ['code' => 'COATING',  'name' => 'Blasting & Painting Hall',        'description' => 'Block blasting to Sa 2½ and coating to the paint specification under controlled humidity'],
+            ['code' => 'BERTH',    'name' => 'Building Berth & Erection',       'description' => 'Block erection with the gantry crane, fairing, erection-joint welding and class hold points'],
+        ];
+
+        $result = [];
+        foreach ($defs as $def) {
+            $result[$def['code']] = Line::updateOrCreate(['code' => $def['code']], array_merge($def, ['is_active' => true]));
+        }
+
+        return $result;
+    }
+
+    // ── Workstations ─────────────────────────────────────────────────────────
+
+    /** @return array<string, Workstation> */
+    private function seedWorkstations(array $lines): array
+    {
+        $defs = [
+            ['line' => 'PRETREAT', 'code' => 'SY-STRAIGHT',     'name' => 'Plate Straightening Rolls',               'workstation_type' => 'straightener'],
+            ['line' => 'PRETREAT', 'code' => 'SY-SHOTBLAST',    'name' => 'Shot-blasting & Priming Line',            'workstation_type' => 'shot_blast'],
+
+            ['line' => 'NCCUT',    'code' => 'SY-PLASMA-1',     'name' => 'CNC Plasma Cutter #1 (bevel head)',       'workstation_type' => 'plasma_cutter'],
+            ['line' => 'NCCUT',    'code' => 'SY-PLASMA-2',     'name' => 'CNC Plasma Cutter #2',                    'workstation_type' => 'plasma_cutter'],
+            ['line' => 'NCCUT',    'code' => 'SY-OXYFUEL',      'name' => 'Oxy-fuel Cutter (thick plate)',           'workstation_type' => 'oxy_cutter'],
+            ['line' => 'NCCUT',    'code' => 'SY-PROFILE',      'name' => 'Robotic Profile Cutting Line',            'workstation_type' => 'profile_cutter'],
+            ['line' => 'NCCUT',    'code' => 'SY-ROLLS',        'name' => 'Plate Rolling Machine',                   'workstation_type' => 'plate_forming'],
+            ['line' => 'NCCUT',    'code' => 'SY-PRESS',        'name' => 'Hydraulic Bending Press (800 t)',         'workstation_type' => 'plate_forming'],
+
+            ['line' => 'PANEL',    'code' => 'SY-PANEL-SAW',    'name' => 'One-sided SAW Butt Welding Station',      'workstation_type' => 'panel_welding'],
+            ['line' => 'PANEL',    'code' => 'SY-STIFF-GANTRY', 'name' => 'Stiffener Fitting & Fillet Welding Gantry', 'workstation_type' => 'panel_welding'],
+
+            ['line' => 'SUBASM',   'code' => 'SY-SUB-BAY1',     'name' => 'Sub-assembly Bay 1 (webs & floors)',      'workstation_type' => 'subassembly_bay'],
+            ['line' => 'SUBASM',   'code' => 'SY-SUB-BAY2',     'name' => 'Sub-assembly Bay 2 (girders & brackets)', 'workstation_type' => 'subassembly_bay'],
+
+            ['line' => 'BLOCK',    'code' => 'SY-JIG-FLAT',     'name' => 'Flat Block Assembly Jig',                 'workstation_type' => 'block_jig'],
+            ['line' => 'BLOCK',    'code' => 'SY-JIG-PIN',      'name' => 'Curved Block Pin Jig',                    'workstation_type' => 'block_jig'],
+            ['line' => 'BLOCK',    'code' => 'SY-NDT',          'name' => 'NDT Station (UT / MT)',                   'workstation_type' => 'ndt'],
+            ['line' => 'BLOCK',    'code' => 'SY-DIMCON',       'name' => 'Dimensional Control (total station)',     'workstation_type' => 'dimensional_control'],
+
+            ['line' => 'PIPE',     'code' => 'SY-PIPE-CUT',     'name' => 'Pipe Cutting & Bevelling Machine',        'workstation_type' => 'pipe_cutter'],
+            ['line' => 'PIPE',     'code' => 'SY-PIPE-BEND',    'name' => 'CNC Pipe Bender',                         'workstation_type' => 'pipe_bender'],
+            ['line' => 'PIPE',     'code' => 'SY-SPOOL-WELD',   'name' => 'Spool Welding Bay',                       'workstation_type' => 'spool_welding'],
+            ['line' => 'PIPE',     'code' => 'SY-HYDRO',        'name' => 'Hydrostatic Test Bench',                  'workstation_type' => 'pressure_test'],
+
+            ['line' => 'COATING',  'code' => 'SY-BLAST-HALL',   'name' => 'Block Blasting Hall',                     'workstation_type' => 'blast_hall'],
+            ['line' => 'COATING',  'code' => 'SY-PAINT-HALL',   'name' => 'Block Painting Hall',                     'workstation_type' => 'paint_hall'],
+
+            ['line' => 'BERTH',    'code' => 'SY-GANTRY',       'name' => 'Goliath Gantry Crane (300 t)',            'workstation_type' => 'gantry_crane'],
+            ['line' => 'BERTH',    'code' => 'SY-BERTH-1',      'name' => 'Building Berth No. 1',                    'workstation_type' => 'building_berth'],
+            ['line' => 'BERTH',    'code' => 'SY-ERECT-WELD',   'name' => 'Erection Joint Welding Team',             'workstation_type' => 'erection_welding'],
+        ];
+
+        $result = [];
+        foreach ($defs as $def) {
+            $result[$def['code']] = Workstation::updateOrCreate(
+                ['code' => $def['code']],
+                [
+                    'line_id' => $lines[$def['line']]->id,
+                    'name' => $def['name'],
+                    'workstation_type' => $def['workstation_type'],
+                    'is_active' => true,
+                ]
+            );
+        }
+
+        return $result;
+    }
+
+    // ── Product types ────────────────────────────────────────────────────────
+
+    /** @return array<string, ProductType> */
+    private function seedProductTypes(): array
+    {
+        $defs = [
+            // What the berth delivers.
+            ['code' => 'RING-HOLD', 'name' => 'Cargo Hold Ring Section',   'description' => 'Erected hull ring section: double bottom, port and starboard side blocks and main deck block, welded and surveyed on the berth', 'unit_of_measure' => 'pcs'],
+            ['code' => 'TUG-HULL',  'name' => 'Harbour Tug Hull (32 m)',   'description' => 'Complete hull of a 32 m ASD harbour tug, built as one unit on the berth — small enough to skip the block level', 'unit_of_measure' => 'pcs'],
+
+            // Hull blocks.
+            ['code' => 'BLK-DB',    'name' => 'Double-bottom Block',       'description' => 'Flat double-bottom block: bottom shell, inner bottom, floors and girders. About 65 t, built upside down on the flat jig', 'unit_of_measure' => 'pcs'],
+            ['code' => 'BLK-SIDE',  'name' => 'Side Shell Block',          'description' => 'Side shell with longitudinals and web frames, single curvature at the bilge. About 48 t', 'unit_of_measure' => 'pcs'],
+            ['code' => 'BLK-DECK',  'name' => 'Main Deck Block',           'description' => 'Main deck panel with deck transverses and hatch coaming. About 35 t', 'unit_of_measure' => 'pcs'],
+            ['code' => 'BLK-BOW',   'name' => 'Bow Block',                 'description' => 'Double-curved bow block built on the pin jig from rolled and pressed shell plates. About 28 t', 'unit_of_measure' => 'pcs'],
+            ['code' => 'BLK-ER',    'name' => 'Engine Room Block',         'description' => 'Engine room double bottom with main-engine seating, pre-outfitted with sea chest and pipe spools on block. About 72 t', 'unit_of_measure' => 'pcs'],
+
+            // Outfitting.
+            ['code' => 'SPOOL',     'name' => 'Pipe Spool',                'description' => 'Prefabricated pipe spool to isometric drawing, hydrostatically tested and tagged for on-block outfitting', 'unit_of_measure' => 'pcs'],
+
+            // Interim products. Each needs a product type because that is what a
+            // routing is written against, and the routing is what lets a BOM
+            // line for it explode into the level below.
+            ['code' => 'SY_PANEL',  'name' => 'Flat Stiffened Panel',      'description' => 'Butt-welded plate panel with bulb-flat stiffeners, made on the panel line', 'unit_of_measure' => 'pcs'],
+            ['code' => 'SY_WEB',    'name' => 'Web Frame',                 'description' => 'Web frame or floor with face plate and brackets, fitted and welded in the sub-assembly bays', 'unit_of_measure' => 'pcs'],
+            ['code' => 'SY_SHELL',  'name' => 'Formed Shell Plate',        'description' => 'Shell plate rolled and pressed to the frame-line templates for curved blocks', 'unit_of_measure' => 'pcs'],
+            ['code' => 'SY_PART',   'name' => 'Cut Plate Part',            'description' => 'Primed plate part cut from a nest on the CNC plasma, marked with part number and heat number', 'unit_of_measure' => 'pcs'],
+            ['code' => 'SY_STIFF',  'name' => 'Cut Stiffener',             'description' => 'Bulb-flat profile cut to length with end cuts and scallops on the profile robot', 'unit_of_measure' => 'pcs'],
+        ];
+
+        $result = [];
+        foreach ($defs as $def) {
+            $result[$def['code']] = ProductType::updateOrCreate(['code' => $def['code']], array_merge($def, ['is_active' => true]));
+        }
+
+        return $result;
+    }
+
+    // ── Process templates (routings) ─────────────────────────────────────────
+
+    /** @return array<string, ProcessTemplate> */
+    private function seedProcessTemplates(array $pt, array $ws): array
+    {
+        $t = [];
+
+        $t['RING-HOLD'] = $this->createTemplate($pt['RING-HOLD'], 'Cargo Hold Ring Section — erection v1', [
+            [1, 'Pre-erection check',         'Check block weights against the weighing report, lifting lugs against the lifting plan and each block\'s dimensional report. The lift does not start without the approved lifting plan.', 60, null],
+            [2, 'Lift & land double bottom',  'Land the double bottom on the keel blocks to the berth sight line. Check centreline and height at both ends before releasing the crane.', 240, $ws['SY-GANTRY'] ?? null],
+            [3, 'Erect side blocks',          'Erect port and starboard side blocks, shore them and pull the erection butts to the gap tolerance with strongbacks. Stop lifting above 12 m/s wind.', 480, $ws['SY-GANTRY'] ?? null],
+            [4, 'Land deck block',            'Land the main deck block between the side blocks and check the hatch coaming diagonals.', 240, $ws['SY-GANTRY'] ?? null],
+            [5, 'Fairing & alignment',        'Fair the erection joints to the alignment tolerance and record the survey before any welding starts.', 480, $ws['SY-BERTH-1'] ?? null],
+            [6, 'Erection joint welding',     'Weld the erection joints to the welding sequence, from the centreline outwards. Every tank entry needs a valid hot-work permit and gas-free certificate.', 1920, $ws['SY-ERECT-WELD'] ?? null],
+            [7, 'NDT of erection joints',     'UT the butts and MT the critical fillets to the NDT plan. Repairs are re-tested before the joint is released.', 360, $ws['SY-NDT'] ?? null],
+            [8, 'Class survey hold point',    'Class surveyor reviews the erection joints and NDT reports. No tank testing until the hold point is signed off.', 120, null],
+        ]);
+
+        $t['TUG-HULL'] = $this->createTemplate($pt['TUG-HULL'], 'Harbour Tug Hull — unit build v1', [
+            [1, 'Keel laying',                'Set the keel on the berth to the sight line. Keel laying is a contract milestone — record the date and the surveyor present.', 240, $ws['SY-BERTH-1'] ?? null],
+            [2, 'Erect bottom & frames',      'Erect the bottom panels and transverse frames on the keel; check frame spacing and squareness at every station.', 2400, $ws['SY-BERTH-1'] ?? null],
+            [3, 'Shell plating',              'Fit the formed shell plates frame by frame, working from midship towards the ends.', 2400, $ws['SY-BERTH-1'] ?? null],
+            [4, 'Deck & superstructure seat', 'Fit the deck panels and the seat for the superstructure. Check the towing-winch seating against the vendor drawing.', 1440, $ws['SY-BERTH-1'] ?? null],
+            [5, 'Welding & fairing',          'Weld out to the sequence and fair the shell — on a hull this size distortion shows from the quay.', 2880, $ws['SY-ERECT-WELD'] ?? null],
+            [6, 'NDT & tank testing',         'NDT to the plan, then air- and hose-test the tanks with the surveyor.', 480, $ws['SY-NDT'] ?? null],
+            [7, 'Blast & coat hull',          'Blast and coat the hull to the paint specification; log DFT, humidity and dew point for every coat.', 1440, $ws['SY-PAINT-HALL'] ?? null],
+            [8, 'Class survey hold point',    'Hull construction survey before launch preparations begin.', 120, null],
+        ]);
+
+        // Blocks share one shape — kit, build on the jig, weld, prove, coat,
+        // release — with the jig and the build sequence differing.
+        $blockTail = fn (int $from) => [
+            [$from,     'NDT — UT / MT',       'Test butts and critical fillets to the NDT plan. The class surveyor witnesses this hold point.', 240, $ws['SY-NDT'] ?? null],
+            [$from + 1, 'Dimensional control', 'Survey the block with the total station: erection butts, main dimensions and diagonals, ±5 mm at the erection edges.', 120, $ws['SY-DIMCON'] ?? null],
+            [$from + 2, 'Blasting to Sa 2½',   'Blast to Sa 2½ and check the surface profile before the hall humidity changes.', 480, $ws['SY-BLAST-HALL'] ?? null],
+            [$from + 3, 'Coating',             'Apply the coating system to the paint specification (PSPC in ballast tanks). Log DFT, humidity and dew point for every coat.', 960, $ws['SY-PAINT-HALL'] ?? null],
+            [$from + 4, 'Release to erection', 'Weigh the block, fit the lifting lugs and hand the block over to the berth with its dimensional and NDT reports.', 30, null],
+        ];
+
+        $kitCheck = [1, 'Block kit & drawing check', 'Confirm the block drawing revision against the work order and that every panel, web and part on the kit list is on the pallet.', 60, null];
+
+        $t['BLK-DB'] = $this->createTemplate($pt['BLK-DB'], 'Double-bottom Block — assembly v1', [
+            $kitCheck,
+            [2, 'Lay inner bottom panel on jig', 'Lay the inner bottom panel face down on the flat jig — the block is built upside down.', 240, $ws['SY-JIG-FLAT'] ?? null],
+            [3, 'Fit floors and girders',        'Fit floors and girders to the marking lines; check squareness at every third floor.', 960, $ws['SY-JIG-FLAT'] ?? null],
+            [4, 'Land bottom shell panel',       'Land the bottom shell panel and pull it down to the floors with dogs and wedges.', 480, $ws['SY-JIG-FLAT'] ?? null],
+            [5, 'Block welding',                 'Weld to the block welding sequence. Record WPS and welder ID for every joint on the weld map.', 1440, $ws['SY-JIG-FLAT'] ?? null],
+            ...$blockTail(6),
+        ]);
+
+        $t['BLK-SIDE'] = $this->createTemplate($pt['BLK-SIDE'], 'Side Shell Block — assembly v1', [
+            $kitCheck,
+            [2, 'Lay side shell panel on jig',   'Lay the side shell panel on the jig and set the bilge curvature with the adjustable supports.', 240, $ws['SY-JIG-FLAT'] ?? null],
+            [3, 'Fit web frames',                'Fit the web frames and stringers to the marking lines.', 720, $ws['SY-JIG-FLAT'] ?? null],
+            [4, 'Block welding',                 'Weld to the block welding sequence. Record WPS and welder ID on the weld map.', 1200, $ws['SY-JIG-FLAT'] ?? null],
+            ...$blockTail(5),
+        ]);
+
+        $t['BLK-DECK'] = $this->createTemplate($pt['BLK-DECK'], 'Main Deck Block — assembly v1', [
+            $kitCheck,
+            [2, 'Lay deck panel on jig',         'Lay the deck panel face down on the flat jig.', 180, $ws['SY-JIG-FLAT'] ?? null],
+            [3, 'Fit transverses & hatch coaming', 'Fit the deck transverses and the hatch coaming; check the coaming diagonals before welding.', 720, $ws['SY-JIG-FLAT'] ?? null],
+            [4, 'Block welding',                 'Weld to the block welding sequence. Record WPS and welder ID on the weld map.', 1080, $ws['SY-JIG-FLAT'] ?? null],
+            ...$blockTail(5),
+        ]);
+
+        $t['BLK-BOW'] = $this->createTemplate($pt['BLK-BOW'], 'Bow Block — pin jig assembly v1', [
+            $kitCheck,
+            [2, 'Set up pin jig',                'Set the pin heights from the jig table for this block and check them with the total station.', 240, $ws['SY-JIG-PIN'] ?? null],
+            [3, 'Land formed shell plates',      'Land the formed shell plates on the pins and tack the seams; gaps over 3 mm go back to forming.', 720, $ws['SY-JIG-PIN'] ?? null],
+            [4, 'Fit frames & stringers',        'Fit the frames and stringers to the shell marking.', 960, $ws['SY-JIG-PIN'] ?? null],
+            [5, 'Block welding',                 'Weld to the sequence, balanced port and starboard to hold the shape.', 1440, $ws['SY-JIG-PIN'] ?? null],
+            ...$blockTail(6),
+        ]);
+
+        $t['BLK-ER'] = $this->createTemplate($pt['BLK-ER'], 'Engine Room Block — assembly & pre-outfitting v1', [
+            $kitCheck,
+            [2, 'Lay inner bottom panel on jig', 'Lay the inner bottom panel face down on the flat jig.', 240, $ws['SY-JIG-FLAT'] ?? null],
+            [3, 'Fit floors, girders & engine seating', 'Fit floors and girders, then the main-engine seating. Seating height and level are checked against the engine maker\'s drawing.', 1200, $ws['SY-JIG-FLAT'] ?? null],
+            [4, 'Land bottom shell panel',       'Land the bottom shell panel including the sea chest opening.', 480, $ws['SY-JIG-FLAT'] ?? null],
+            [5, 'Block welding',                 'Weld to the block welding sequence. Record WPS and welder ID on the weld map.', 1680, $ws['SY-JIG-FLAT'] ?? null],
+            [6, 'Pre-outfit sea chest & spools', 'Fit the sea chest gratings and the pipe spools tagged for this block while it is still open — on-block outfitting saves days on the berth.', 720, $ws['SY-JIG-FLAT'] ?? null],
+            ...$blockTail(7),
+        ]);
+
+        $t['SPOOL'] = $this->createTemplate($pt['SPOOL'], 'Pipe Spool — fabrication v1', [
+            [1, 'Isometric & material check', 'Check the isometric revision, pipe class and material certificates before cutting.', 10, null],
+            [2, 'Cut & bevel',                'Cut to the isometric lengths and bevel the weld ends.', 15, $ws['SY-PIPE-CUT'] ?? null],
+            [3, 'Bend',                       'Bend on the CNC bender from the bending table; check angle and plane on the first bend.', 20, $ws['SY-PIPE-BEND'] ?? null],
+            [4, 'Fit & tack flanges',         'Fit flanges with the bolt holes straddling the centreline, then tack.', 25, $ws['SY-SPOOL-WELD'] ?? null],
+            [5, 'Weld spool',                 'Weld to the piping WPS; record welder ID on the spool sheet.', 60, $ws['SY-SPOOL-WELD'] ?? null],
+            [6, 'Hydrostatic test',           'Test to 1.5 × design pressure, hold 30 minutes and record the reading on the spool sheet.', 30, $ws['SY-HYDRO'] ?? null],
+            [7, 'Tag & palletise',            'Tag with spool number and block, cap the ends and palletise by block for on-block outfitting.', 10, null],
+        ]);
+
+        // ── Interim products ─────────────────────────────────────────────────
+
+        $t['SY_PANEL'] = $this->createTemplate($pt['SY_PANEL'], 'Flat Stiffened Panel — panel line v1', [
+            [1, 'Plate lay-up & tack',        'Lay the plates on the line in sequence and tack the butts on ceramic backing.', 40, $ws['SY-PANEL-SAW'] ?? null],
+            [2, 'One-sided SAW butt welding', 'Weld the butts in one pass from one side. Record WPS number and welder ID on the panel traveller.', 90, $ws['SY-PANEL-SAW'] ?? null],
+            [3, 'Stiffener fitting',          'Fit the bulb-flat stiffeners to the marking lines with the gantry.', 60, $ws['SY-STIFF-GANTRY'] ?? null],
+            [4, 'Fillet welding',             'Fillet-weld the stiffeners with the twin-torch gantry; check leg length on the first metre.', 120, $ws['SY-STIFF-GANTRY'] ?? null],
+            [5, 'Panel inspection',           'Visual weld inspection and flatness check, then release the panel to the block hall.', 20, null],
+        ]);
+
+        $t['SY_WEB'] = $this->createTemplate($pt['SY_WEB'], 'Web Frame — sub-assembly v1', [
+            [1, 'Part kitting',               'Collect the web, face plate and brackets for the frame by part number.', 20, $ws['SY-SUB-BAY1'] ?? null],
+            [2, 'Fit web & face plate',       'Fit the face plate to the web and set the brackets to the marking.', 60, $ws['SY-SUB-BAY1'] ?? null],
+            [3, 'Weld web frame',             'FCAW, balanced from the centre outwards to keep the face plate straight.', 120, $ws['SY-SUB-BAY1'] ?? null],
+            [4, 'Distortion check & fairing', 'Check face-plate straightness against the tolerance and fair with heat where needed.', 40, $ws['SY-SUB-BAY2'] ?? null],
+        ]);
+
+        $t['SY_SHELL'] = $this->createTemplate($pt['SY_SHELL'], 'Formed Shell Plate — forming v1', [
+            [1, 'Cut plate check',            'Confirm part number, heat number and grade on the cut plate before forming.', 5, null],
+            [2, 'Roll to frame-line curvature', 'Roll in small increments and check against the frame-line templates after each pass.', 45, $ws['SY-ROLLS'] ?? null],
+            [3, 'Press double curvature',     'Press or line-heat the twist; template gaps must stay under 2 mm.', 60, $ws['SY-PRESS'] ?? null],
+            [4, 'Template check',             'Check every frame station with the templates and mark the plate as accepted.', 15, null],
+        ]);
+
+        $t['SY_PART'] = $this->createTemplate($pt['SY_PART'], 'Cut Plate Part — pre-treatment & CNC cutting v1', [
+            [1, 'Mill certificate & heat check', 'Match the plate\'s heat number and class stamp to its 3.2 certificate before it enters the line. No certificate, no cutting.', 5, $ws['SY-STRAIGHT'] ?? null],
+            [2, 'Straighten plate',           'Straighten the plate through the rolls; check flatness with the straight edge.', 6, $ws['SY-STRAIGHT'] ?? null],
+            [3, 'Shot-blast & shop-prime',    'Blast to Sa 2½ and apply 15–20 µm zinc silicate shop primer. Check DFT on the first plate of every batch.', 8, $ws['SY-SHOTBLAST'] ?? null],
+            [4, 'CNC plasma cutting',         'Cut the nest with part-number and heat-number marking; bevel the edges per the welding plan and check the first part against the nest drawing.', 12, $ws['SY-PLASMA-1'] ?? null],
+            [5, 'Part sorting & labelling',   'Grind slag from the cut edges, sort parts by block and panel and stack them on the pallets for the panel line and sub-assembly bays.', 4, null],
+        ]);
+
+        $t['SY_STIFF'] = $this->createTemplate($pt['SY_STIFF'], 'Cut Stiffener — profile cutting v1', [
+            [1, 'Heat number check',          'Match the profile\'s heat number to its certificate before loading.', 4, $ws['SY-PROFILE'] ?? null],
+            [2, 'Robotic profile cutting',    'Cut to length with end cuts, scallops and snipes from the profile sketch.', 6, $ws['SY-PROFILE'] ?? null],
+            [3, 'Marking & sorting',          'Mark part and heat number and sort by panel.', 3, null],
+        ]);
+
+        return $t;
+    }
+
+    /** @param array<int, array{0:int,1:string,2:string,3:int,4:Workstation|null}> $steps */
+    private function createTemplate(ProductType $productType, string $name, array $steps): ProcessTemplate
+    {
+        $template = ProcessTemplate::updateOrCreate(
+            ['product_type_id' => $productType->id, 'version' => 1],
+            ['name' => $name, 'is_active' => true]
+        );
+
+        foreach ($steps as [$stepNo, $stepName, $instruction, $duration, $workstation]) {
+            // Match live rows only: template_steps is soft-deletable and
+            // updateOrInsert() runs without the model's scope.
+            DB::table('template_steps')->updateOrInsert(
+                ['process_template_id' => $template->id, 'step_number' => $stepNo, 'deleted_at' => null],
+                [
+                    'name' => $stepName,
+                    'instruction' => $instruction,
+                    'estimated_duration_minutes' => $duration,
+                    'workstation_id' => $workstation?->id,
+                    'created_at' => now(),
+                ]
+            );
+        }
+
+        return $template;
+    }
+
+    // ── Users ────────────────────────────────────────────────────────────────
+
+    /** @return array<int, User> */
+    private function seedUsers(array $lines): array
+    {
+        $supervisorRole = Role::where('name', 'Supervisor')->first();
+        $operatorRole = Role::where('name', 'Operator')->first();
+
+        $users = [];
+
+        $supervisor = User::updateOrCreate(
+            ['username' => 'krzysztof.wojcik'],
+            [
+                'name' => 'Krzysztof Wójcik',
+                'email' => 'krzysztof.wojcik@balticyard.local',
+                'password' => Hash::make('Supervisor1!'),
+                'account_type' => 'user',
+                'force_password_change' => false,
+            ]
+        );
+        if ($supervisorRole && ! $supervisor->hasRole('Supervisor')) {
+            $supervisor->assignRole($supervisorRole);
+        }
+        $supervisor->lines()->syncWithoutDetaching(array_map(fn ($l) => $l->id, $lines));
+        $users[] = $supervisor;
+
+        $operatorDefs = [
+            ['username' => 'adam.zielinski',  'name' => 'Adam Zieliński',  'email' => 'adam.zielinski@balticyard.local',  'lines' => ['PRETREAT', 'NCCUT']],
+            ['username' => 'marek.pawlak',    'name' => 'Marek Pawlak',    'email' => 'marek.pawlak@balticyard.local',    'lines' => ['PANEL', 'SUBASM']],
+            ['username' => 'tomasz.krol',     'name' => 'Tomasz Król',     'email' => 'tomasz.krol@balticyard.local',     'lines' => ['BLOCK', 'BERTH']],
+            ['username' => 'anna.wisniewska', 'name' => 'Anna Wiśniewska', 'email' => 'anna.wisniewska@balticyard.local', 'lines' => ['BLOCK', 'COATING']],
+            ['username' => 'piotr.mazur',     'name' => 'Piotr Mazur',     'email' => 'piotr.mazur@balticyard.local',     'lines' => ['PIPE']],
+        ];
+
+        foreach ($operatorDefs as $def) {
+            $user = User::updateOrCreate(
+                ['username' => $def['username']],
+                [
+                    'name' => $def['name'],
+                    'email' => $def['email'],
+                    'password' => Hash::make('Operator1!'),
+                    'account_type' => 'user',
+                    'force_password_change' => false,
+                ]
+            );
+            if ($operatorRole && ! $user->hasRole('Operator')) {
+                $user->assignRole($operatorRole);
+            }
+            $user->lines()->syncWithoutDetaching(collect($def['lines'])->map(fn ($c) => $lines[$c]->id)->all());
+            $users[] = $user;
+        }
+
+        return $users;
+    }
+
+    // ── Customers ────────────────────────────────────────────────────────────
+
+    /** @return array<string, Customer> */
+    private function seedCustomers(): array
+    {
+        $defs = [
+            ['code' => 'CUST-NORDCARGO',   'name' => 'Nordic Coastal Cargo AS',      'tier' => Tier::Vip,    'payment_score' => 94, 'notes' => 'Owner of the NB-118 / NB-119 series, 5,200 DWT general cargo. Stage payments on keel laying, launching and delivery; owner\'s superintendent on site.'],
+            ['code' => 'CUST-HARBOURTOW',  'name' => 'Gdańsk Harbour Towage',        'tier' => Tier::Gold,   'payment_score' => 86, 'notes' => 'NB-121, 32 m ASD harbour tug. Tight delivery window before the winter season.'],
+            ['code' => 'CUST-WINDSERVICE', 'name' => 'Baltic Wind Service Vessels',  'tier' => Tier::Gold,   'payment_score' => 72, 'notes' => 'NB-122, service operation vessel. Contract signed, steel cutting not started.'],
+            ['code' => 'CUST-FERRYLINK',   'name' => 'FerryLink Archipelago',        'tier' => Tier::Silver, 'payment_score' => 63, 'notes' => 'Steel renewal and pipe work for a ferry repair; scope grows after every survey.'],
+            ['code' => 'CUST-RIVERBARGE',  'name' => 'Vistula River Barges',         'tier' => Tier::Silver, 'payment_score' => 55, 'notes' => 'Inland barge hull sections. Simple steel, price driven.'],
+            ['code' => 'CUST-POLMARINE',   'name' => 'Polmarine Repair Yard',        'tier' => Tier::Bronze, 'payment_score' => 41, 'notes' => 'Subcontracted panels and web frames for their repair jobs. Pays late.'],
+        ];
+
+        $customers = [];
+        foreach ($defs as $def) {
+            $customers[$def['code']] = Customer::updateOrCreate(
+                ['code' => $def['code']],
+                [
+                    'name' => $def['name'],
+                    'tier' => $def['tier'],
+                    'payment_score' => $def['payment_score'],
+                    'notes' => $def['notes'],
+                    'is_active' => true,
+                ]
+            );
+        }
+
+        return $customers;
+    }
+
+    // ── Work orders ──────────────────────────────────────────────────────────
+
+    /**
+     * @param  array<string, ProductType>  $pt
+     * @param  array<string, Line>  $lines
+     * @param  array<string, Customer>  $customers
+     */
+    private function seedWorkOrders(array $pt, array $lines, array $customers): void
+    {
+        // Fixed seed: the generated half picks lines, products, hulls and
+        // statuses at random; pinning the sequence keeps re-runs identical.
+        mt_srand(20261124);
+
+        // Long jobs at the back of the yard. Every order names its hull and its
+        // customer, because in a shipyard that is the first thing anyone asks.
+        $orders = [
+            [
+                'order_no' => 'WO-SY-0001', 'customer' => 'CUST-NORDCARGO', 'line' => 'BERTH', 'product' => 'RING-HOLD',
+                'planned_qty' => 1, 'status' => WorkOrder::STATUS_IN_PROGRESS, 'priority' => 5,
+                'planned_start_at' => now()->subDays(9)->setTime(6, 0),
+                'planned_end_at' => now()->addDays(5)->setTime(14, 0),
+                'due_date' => now()->addDays(6)->setTime(14, 0),
+                'description' => 'NB-118 — erection of cargo hold ring section R3 (frames 62–86) on Berth 1.',
+            ],
+            [
+                'order_no' => 'WO-SY-0002', 'customer' => 'CUST-NORDCARGO', 'line' => 'BLOCK', 'product' => 'BLK-DB',
+                'planned_qty' => 1, 'status' => WorkOrder::STATUS_IN_PROGRESS, 'priority' => 4,
+                'planned_start_at' => now()->subDays(6)->setTime(6, 0),
+                'planned_end_at' => now()->addDays(8)->setTime(14, 0),
+                'due_date' => now()->addDays(9)->setTime(14, 0),
+                'description' => 'NB-119 — double-bottom block B210, cargo hold 2. Floors fitted, bottom shell panel landing this week.',
+            ],
+            [
+                'order_no' => 'WO-SY-0003', 'customer' => 'CUST-NORDCARGO', 'line' => 'BLOCK', 'product' => 'BLK-BOW',
+                'planned_qty' => 1, 'status' => WorkOrder::STATUS_IN_PROGRESS, 'priority' => 5,
+                'planned_start_at' => now()->subDays(12)->setTime(6, 0),
+                'planned_end_at' => now()->addDays(3)->setTime(14, 0),
+                'due_date' => now()->addDays(4)->setTime(14, 0),
+                'description' => 'NB-118 — bow block B610 on the pin jig, shell plates formed to the frame-line templates.',
+            ],
+            [
+                'order_no' => 'WO-SY-0004', 'customer' => 'CUST-NORDCARGO', 'line' => 'COATING', 'product' => 'BLK-SIDE',
+                'planned_qty' => 1, 'status' => WorkOrder::STATUS_IN_PROGRESS, 'priority' => 4,
+                'planned_start_at' => now()->subDays(2)->setTime(6, 0),
+                'planned_end_at' => now()->addDays(2)->setTime(14, 0),
+                'due_date' => now()->addDays(3)->setTime(14, 0),
+                'description' => 'NB-118 — side block B320 (port) in the paint hall, second coat of ballast-tank epoxy.',
+            ],
+            [
+                'order_no' => 'WO-SY-0005', 'customer' => 'CUST-NORDCARGO', 'line' => 'BLOCK', 'product' => 'BLK-ER',
+                'planned_qty' => 1, 'status' => WorkOrder::STATUS_ACCEPTED, 'priority' => 4,
+                'planned_start_at' => now()->addDays(4)->setTime(6, 0),
+                'planned_end_at' => now()->addDays(20)->setTime(14, 0),
+                'due_date' => now()->addDays(21)->setTime(14, 0),
+                'description' => 'NB-119 — engine room block B110 with main-engine seating; sea chest and spools pre-outfitted on block.',
+            ],
+            [
+                'order_no' => 'WO-SY-0006', 'customer' => 'CUST-NORDCARGO', 'line' => 'BLOCK', 'product' => 'BLK-SIDE',
+                'planned_qty' => 1, 'status' => WorkOrder::STATUS_PENDING, 'priority' => 3,
+                'planned_start_at' => now()->addDays(8)->setTime(6, 0),
+                'planned_end_at' => now()->addDays(22)->setTime(14, 0),
+                'due_date' => now()->addDays(24)->setTime(14, 0),
+                'description' => 'NB-119 — side block B321 (starboard).',
+            ],
+            [
+                'order_no' => 'WO-SY-0007', 'customer' => 'CUST-NORDCARGO', 'line' => 'BLOCK', 'product' => 'BLK-DECK',
+                'planned_qty' => 1, 'status' => WorkOrder::STATUS_PENDING, 'priority' => 3,
+                'planned_start_at' => now()->addDays(12)->setTime(6, 0),
+                'planned_end_at' => now()->addDays(27)->setTime(14, 0),
+                'due_date' => now()->addDays(29)->setTime(14, 0),
+                'description' => 'NB-119 — main deck block B420 with hatch coaming, cargo hold 2.',
+            ],
+            [
+                'order_no' => 'WO-SY-0008', 'customer' => 'CUST-NORDCARGO', 'line' => 'BERTH', 'product' => 'RING-HOLD',
+                'planned_qty' => 1, 'status' => WorkOrder::STATUS_PENDING, 'priority' => 4,
+                'planned_start_at' => now()->addDays(7)->setTime(6, 0),
+                'planned_end_at' => now()->addDays(20)->setTime(14, 0),
+                'due_date' => now()->addDays(21)->setTime(14, 0),
+                'description' => 'NB-118 — erection of ring section R4 (frames 86–110) once R3 is surveyed.',
+            ],
+            [
+                'order_no' => 'WO-SY-0009', 'customer' => 'CUST-HARBOURTOW', 'line' => 'BERTH', 'product' => 'TUG-HULL',
+                'planned_qty' => 1, 'status' => WorkOrder::STATUS_ACCEPTED, 'priority' => 4,
+                'planned_start_at' => now()->addDays(2)->setTime(6, 0),
+                'planned_end_at' => now()->addDays(27)->setTime(14, 0),
+                'due_date' => now()->addDays(30)->setTime(14, 0),
+                'description' => 'NB-121 — 32 m ASD harbour tug, hull built as one unit; keel laying with the owner and the surveyor.',
+            ],
+            [
+                'order_no' => 'WO-SY-0010', 'customer' => 'CUST-NORDCARGO', 'line' => 'BLOCK', 'product' => 'BLK-DB',
+                'planned_qty' => 1, 'status' => WorkOrder::STATUS_DONE, 'priority' => 4,
+                'planned_start_at' => now()->subDays(30)->setTime(6, 0),
+                'planned_end_at' => now()->subDays(10)->setTime(14, 0),
+                'due_date' => now()->subDays(9)->setTime(14, 0),
+                'completed_at' => now()->subDays(10)->setTime(12, 30),
+                'description' => 'NB-118 — double-bottom block B210, released to erection with NDT and dimensional reports.',
+            ],
+            [
+                'order_no' => 'WO-SY-0011', 'customer' => 'CUST-NORDCARGO', 'line' => 'PIPE', 'product' => 'SPOOL',
+                'planned_qty' => 36, 'status' => WorkOrder::STATUS_IN_PROGRESS, 'priority' => 4,
+                'planned_start_at' => $this->shiftStartAlreadyPast(6),
+                'planned_end_at' => now()->addDay()->setTime(14, 0),
+                'due_date' => now()->addDays(2)->setTime(14, 0),
+                'description' => 'NB-119 — ballast system spools for engine room block B110, isometrics BAL-201 to BAL-236.',
+            ],
+            [
+                'order_no' => 'WO-SY-0012', 'customer' => 'CUST-NORDCARGO', 'line' => 'COATING', 'product' => 'BLK-DB',
+                'planned_qty' => 1, 'status' => WorkOrder::STATUS_PENDING, 'priority' => 3,
+                'planned_start_at' => now()->addDays(10)->setTime(6, 0),
+                'planned_end_at' => now()->addDays(14)->setTime(14, 0),
+                'due_date' => now()->addDays(15)->setTime(14, 0),
+                'description' => 'NB-119 — blasting and coating of block B210 after NDT release.',
+            ],
+
+            // ── Not scheduled yet ────────────────────────────────────────────
+            // The planner's backlog: accepted work that cannot be dated until
+            // something outside the yard moves. Scheduling fields are nulled
+            // explicitly so a re-run can put an order back into the backlog.
+            [
+                'order_no' => 'WO-SY-0050', 'customer' => 'CUST-NORDCARGO', 'line' => 'BLOCK', 'product' => 'BLK-BOW',
+                'planned_qty' => 1, 'status' => WorkOrder::STATUS_PENDING, 'priority' => 4,
+                'due_date' => null, 'week_number' => null, 'planned_start_at' => null, 'planned_end_at' => null,
+                'description' => 'NB-119 — bow block B610: waiting for the revised shell expansion drawing from design.',
+            ],
+            [
+                'order_no' => 'WO-SY-0051', 'customer' => 'CUST-HARBOURTOW', 'line' => 'PIPE', 'product' => 'SPOOL',
+                'planned_qty' => 48, 'status' => WorkOrder::STATUS_PENDING, 'priority' => 3,
+                'due_date' => null, 'week_number' => null, 'planned_start_at' => null, 'planned_end_at' => null,
+                'description' => 'NB-121 — fuel oil system spools: isometrics not yet released by design.',
+            ],
+            [
+                'order_no' => 'WO-SY-0052', 'customer' => 'CUST-WINDSERVICE', 'line' => 'NCCUT', 'product' => 'SY_PART',
+                'planned_qty' => 320, 'status' => WorkOrder::STATUS_PENDING, 'priority' => 3,
+                'due_date' => null, 'week_number' => null, 'planned_start_at' => null, 'planned_end_at' => null,
+                'description' => 'NB-122 — first steel-cutting batch. Contract signed, mill delivery date for the plate not yet confirmed.',
+            ],
+            [
+                'order_no' => 'WO-SY-0053', 'customer' => 'CUST-FERRYLINK', 'line' => 'SUBASM', 'product' => 'SY_WEB',
+                'planned_qty' => 12, 'status' => WorkOrder::STATUS_PENDING, 'priority' => 2,
+                'due_date' => null, 'week_number' => null, 'planned_start_at' => null, 'planned_end_at' => null,
+                'description' => 'Ferry repair — replacement web frames, waiting for the owner to approve the steel renewal list.',
+            ],
+        ];
+
+        foreach ($orders as $i => $def) {
+            $customer = $customers[$def['customer']];
+            $data = array_diff_key($def, array_flip(['customer', 'line', 'product']));
+
+            WorkOrder::updateOrCreate(
+                ['order_no' => $def['order_no']],
+                array_merge($data, [
+                    'line_id' => $lines[$def['line']]->id,
+                    'product_type_id' => $pt[$def['product']]->id,
+                    'customer_id' => $customer->id,
+                    'customer_order_no' => sprintf('CT-%s-%03d', substr($def['customer'], 5, 6), $i + 1),
+                    'produced_qty' => match ($def['status']) {
+                        WorkOrder::STATUS_DONE => $def['planned_qty'],
+                        WorkOrder::STATUS_IN_PROGRESS => intdiv((int) $def['planned_qty'], 3),
+                        default => 0,
+                    },
+                ])
+            );
+        }
+
+        // Fill the board for the short-cycle shops at the front of the yard:
+        // plate and profile cutting, panels, web frames and pipe spools. Block
+        // assembly, coating and erection run for weeks and only have the
+        // orders above.
+        //
+        // [line => [[product, min qty, max qty, step, what], …]]
+        $lineWork = [
+            'PRETREAT' => [['SY_PART', 8, 24, 10, 'plate pre-treatment for nest batch']],
+            'NCCUT' => [
+                ['SY_PART', 6, 18, 10, 'plate parts cut from nest batch'],
+                ['SY_STIFF', 4, 12, 10, 'bulb-flat stiffeners for panel batch'],
+                ['SY_SHELL', 2, 8, 1, 'formed shell plates for curved block'],
+            ],
+            'PANEL' => [['SY_PANEL', 1, 2, 1, 'stiffened panel for block']],
+            'SUBASM' => [['SY_WEB', 2, 8, 1, 'web frames and floors for block']],
+            'PIPE' => [['SPOOL', 1, 3, 8, 'pipe spools for on-block outfitting, block']],
+        ];
+
+        // [hull, customer, blocks the work can feed]
+        $hulls = [
+            ['NB-118', 'CUST-NORDCARGO',   ['B320', 'B420', 'B520', 'B610']],
+            ['NB-119', 'CUST-NORDCARGO',   ['B110', 'B210', 'B321', 'B420']],
+            ['NB-121', 'CUST-HARBOURTOW',  ['T01', 'T02', 'T03']],
+            ['SR-2207', 'CUST-FERRYLINK',  ['repair section 4']],
+            ['RB-05',  'CUST-RIVERBARGE',  ['bottom section', 'side section']],
+            ['PM-311', 'CUST-POLMARINE',   ['repair panels']],
+        ];
+
+        // Representative start hour per shift column; the planner derives a
+        // block's column from planned_start_at's time.
+        $shifts = [['h' => 8, 'night' => false], ['h' => 16, 'night' => false], ['h' => 23, 'night' => true]];
+        // Cutting and pre-treatment run nights; welding shops are day work.
+        $nightLines = ['PRETREAT', 'NCCUT'];
+
+        $weekFill = [-1 => 0.35, 0 => 0.75, 1 => 0.55, 2 => 0.42, 3 => 0.32, 4 => 0.22];
+
+        $weekStart = now()->startOfWeek();
+        $n = 100;
+
+        foreach ($weekFill as $weekOffset => $fill) {
+            foreach ($lineWork as $lineCode => $products) {
+                $line = $lines[$lineCode];
+
+                for ($d = 0; $d < 7; $d++) {
+                    foreach ($shifts as $shift) {
+                        if ($shift['night'] && (! in_array($lineCode, $nightLines, true) || $d > 3)) {
+                            continue;
+                        }
+                        if ($d >= 5 && $weekOffset > 0) {
+                            continue; // weekend work only in the busy near term
+                        }
+                        if (mt_rand(1, 100) > (int) round($fill * 100)) {
+                            continue;
+                        }
+
+                        $n++;
+                        [$productCode, $min, $max, $step, $what] = $products[mt_rand(0, count($products) - 1)];
+                        [$hull, $customerCode, $blocks] = $hulls[mt_rand(0, count($hulls) - 1)];
+                        $block = $blocks[mt_rand(0, count($blocks) - 1)];
+
+                        $start = $weekStart->copy()->addWeeks($weekOffset)->addDays($d)->setTime($shift['h'], 0);
+                        $end = $start->copy()->addHours(8);
+                        $qty = mt_rand($min, $max) * $step;
+
+                        $status = match (true) {
+                            $end->lt(now()) => WorkOrder::STATUS_DONE,
+                            $start->lt(now()) && $end->gt(now()) => WorkOrder::STATUS_IN_PROGRESS,
+                            default => [
+                                WorkOrder::STATUS_PENDING,
+                                WorkOrder::STATUS_ACCEPTED,
+                                WorkOrder::STATUS_PENDING,
+                            ][mt_rand(0, 2)],
+                        };
+
+                        WorkOrder::updateOrCreate(
+                            ['order_no' => sprintf('%s%04d', self::ORDER_PREFIX, $n)],
+                            [
+                                'line_id' => $line->id,
+                                'product_type_id' => $pt[$productCode]->id,
+                                'customer_id' => $customers[$customerCode]->id,
+                                'customer_order_no' => sprintf('CT-%s-%04d', $hull, $n),
+                                'planned_qty' => $qty,
+                                'produced_qty' => match ($status) {
+                                    WorkOrder::STATUS_DONE => $qty,
+                                    WorkOrder::STATUS_IN_PROGRESS => intdiv($qty, 2),
+                                    default => 0,
+                                },
+                                'status' => $status,
+                                'priority' => mt_rand(1, 5),
+                                'due_date' => $end->copy()->addDays(mt_rand(0, 2)),
+                                'planned_start_at' => $start,
+                                'planned_end_at' => $end,
+                                'description' => sprintf('%s — %s %s.', $hull, $what, $block),
+                                'completed_at' => $status === WorkOrder::STATUS_DONE ? $end : null,
+                            ]
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Multi-line orders ────────────────────────────────────────────────────
+
+    /**
+     * Orders that occupy more than one shop.
+     *
+     * Steel genuinely moves down the yard — primed, cut, welded into panels,
+     * assembled into blocks, coated — so an order sits on several lines. The
+     * planner draws this as a badge on the primary block plus a connector to
+     * the extra segment.
+     *
+     * @param  array<string, Line>  $lines
+     */
+    private function seedMultiLinePlacements(array $lines): void
+    {
+        // from line => [[to line, shifts later], …], following the route steel
+        // takes through the yard.
+        $handoffs = [
+            'PRETREAT' => [['NCCUT', 1]],
+            'NCCUT' => [['PANEL', 2]],
+            'PANEL' => [['BLOCK', 3]],
+            'SUBASM' => [['BLOCK', 3]],
+            'PIPE' => [['BLOCK', 3]],
+            'BLOCK' => [['COATING', 3]],
+        ];
+
+        $lineById = [];
+        foreach ($lines as $code => $line) {
+            $lineById[$line->id] = $code;
+        }
+
+        $orders = WorkOrder::where('order_no', 'like', self::ORDER_PREFIX.'%')
+            ->whereNotNull('planned_start_at')
+            ->orderBy('order_no')
+            ->get();
+
+        // Wipe every candidate's segments before laying any down: a re-run can
+        // pick a different subset and would otherwise strand old segments.
+        WorkOrderPlacement::whereIn('work_order_id', $orders->pluck('id'))->delete();
+
+        $n = 0;
+
+        foreach ($orders as $order) {
+            $fromCode = $lineById[$order->line_id] ?? null;
+            if (! $fromCode || ! isset($handoffs[$fromCode])) {
+                continue;
+            }
+
+            if ($n++ % 4 !== 0) {
+                continue;
+            }
+
+            $start = $order->planned_start_at->copy();
+
+            foreach ($handoffs[$fromCode] as [$toCode, $shiftsLater]) {
+                $target = $lines[$toCode] ?? null;
+                if (! $target || $target->id === $order->line_id) {
+                    continue;
+                }
+
+                // shift_number is 1..3 within a day; roll into the next day
+                // rather than emitting a fourth shift no column matches.
+                $shift = max(1, (int) ceil($start->hour / 8)) + $shiftsLater;
+                $dayOffset = intdiv($shift - 1, 3);
+                $shift = (($shift - 1) % 3) + 1;
+
+                WorkOrderPlacement::updateOrCreate(
+                    ['work_order_id' => $order->id, 'line_id' => $target->id],
+                    [
+                        'due_date' => $start->copy()->addDays($dayOffset)->startOfDay(),
+                        'shift_number' => $shift,
+                    ]
+                );
+            }
+        }
+    }
+
+    // ── Shifts ───────────────────────────────────────────────────────────────
+
+    private function seedShifts(array $lines): void
+    {
+        $weekdays = [1, 2, 3, 4, 5];
+        $monToThu = [1, 2, 3, 4];
+        $allLines = array_keys($lines);
+
+        $defs = [
+            ['name' => 'Day Shift',       'code' => 'YD', 'start_time' => '06:00', 'end_time' => '14:00', 'days_of_week' => $weekdays, 'line_codes' => $allLines, 'sort_order' => 1],
+            ['name' => 'Afternoon Shift', 'code' => 'YA', 'start_time' => '14:00', 'end_time' => '22:00', 'days_of_week' => $weekdays, 'line_codes' => $allLines, 'sort_order' => 2],
+            // Automated cutting and pre-treatment run through the night.
+            ['name' => 'Night Shift',     'code' => 'YN', 'start_time' => '22:00', 'end_time' => '06:00', 'days_of_week' => $monToThu, 'line_codes' => ['PRETREAT', 'NCCUT'], 'sort_order' => 3],
+        ];
+
+        foreach ($defs as $def) {
+            foreach ($def['line_codes'] as $lineCode) {
+                Shift::updateOrCreate(
+                    ['code' => $def['code'].'-'.substr($lineCode, 0, 4)],
+                    [
+                        'name' => $def['name'],
+                        'start_time' => $def['start_time'],
+                        'end_time' => $def['end_time'],
+                        'days_of_week' => $def['days_of_week'],
+                        'line_id' => $lines[$lineCode]->id,
+                        'is_active' => true,
+                        'sort_order' => $def['sort_order'],
+                    ]
+                );
+            }
+        }
+    }
+
+    // ── Materials ────────────────────────────────────────────────────────────
+
+    /**
+     * @param  array<string, ProcessTemplate>  $templates
+     * @return array<string, Material>
+     */
+    private function seedMaterials(array $templates): array
+    {
+        $this->call(MaterialTypesSeeder::class);
+
+        $typeIds = MaterialType::pluck('id', 'code');
+
+        $defs = [
+            // Hull steel, bought by the tonne against 3.2 certificates.
+            ['code' => 'MAT-PL-AH36-12', 'name' => 'Hull plate AH36, 12 mm (2.5 × 10 m)',  'type' => 'raw_material', 'unit' => 't',     'stock' => 186,   'price' => 980.00,  'supplier' => 'Baltic Steel Mill'],
+            ['code' => 'MAT-PL-AH36-15', 'name' => 'Hull plate AH36, 15 mm (2.5 × 10 m)',  'type' => 'raw_material', 'unit' => 't',     'stock' => 94,    'price' => 990.00,  'supplier' => 'Baltic Steel Mill'],
+            ['code' => 'MAT-PL-DH36-20', 'name' => 'Hull plate DH36, 20 mm (2.5 × 12 m)',  'type' => 'raw_material', 'unit' => 't',     'stock' => 58,    'price' => 1040.00, 'supplier' => 'Nordic Plate AB'],
+            ['code' => 'MAT-HP-200',     'name' => 'Bulb flat HP 200 × 10, grade A',       'type' => 'raw_material', 'unit' => 't',     'stock' => 41,    'price' => 1120.00, 'supplier' => 'Profile Rolling Mill'],
+            ['code' => 'MAT-HP-160',     'name' => 'Bulb flat HP 160 × 8, grade A',        'type' => 'raw_material', 'unit' => 't',     'stock' => 27,    'price' => 1110.00, 'supplier' => 'Profile Rolling Mill'],
+            ['code' => 'MAT-PIPE-DN100', 'name' => 'Seamless pipe DN100, P235GH',          'type' => 'raw_material', 'unit' => 'm',     'stock' => 640,   'price' => 38.00,   'supplier' => 'MarinePipe Supply'],
+            ['code' => 'MAT-FLANGE-DN100', 'name' => 'Weld-neck flange DN100 PN16',        'type' => 'raw_material', 'unit' => 'pcs',   'stock' => 180,   'price' => 46.00,   'supplier' => 'MarinePipe Supply'],
+            ['code' => 'MAT-ELBOW-DN100', 'name' => '90° elbow DN100, P235GH',             'type' => 'raw_material', 'unit' => 'pcs',   'stock' => 120,   'price' => 29.00,   'supplier' => 'MarinePipe Supply'],
+
+            // Consumables — the things that actually run out mid-shift.
+            ['code' => 'MAT-WIRE-FCAW',  'name' => 'Flux-cored wire E71T-1, 1.2 mm (class approved)', 'type' => 'auxiliary', 'unit' => 'kg', 'stock' => 4800,  'price' => 3.40,  'supplier' => 'WeldTech Consumables'],
+            ['code' => 'MAT-WIRE-SAW',   'name' => 'SAW wire EM12K, 4.0 mm',               'type' => 'auxiliary',    'unit' => 'kg',    'stock' => 2200,  'price' => 2.10,    'supplier' => 'WeldTech Consumables'],
+            ['code' => 'MAT-FLUX-SAW',   'name' => 'SAW flux, agglomerated',               'type' => 'auxiliary',    'unit' => 'kg',    'stock' => 2600,  'price' => 1.60,    'supplier' => 'WeldTech Consumables'],
+            ['code' => 'MAT-PLASMA-CONS', 'name' => 'Plasma electrode & nozzle set, 260 A', 'type' => 'auxiliary',   'unit' => 'pcs',   'stock' => 90,    'price' => 54.00,   'supplier' => 'CutLine Systems'],
+            ['code' => 'MAT-SHOP-PRIMER', 'name' => 'Zinc silicate shop primer',           'type' => 'auxiliary',    'unit' => 'litre', 'stock' => 1800,  'price' => 9.80,    'supplier' => 'Marine Coatings Ltd'],
+            ['code' => 'MAT-EPOXY',      'name' => 'Epoxy ballast-tank coating (PSPC)',     'type' => 'auxiliary',    'unit' => 'litre', 'stock' => 5200,  'price' => 14.50,   'supplier' => 'Marine Coatings Ltd'],
+            ['code' => 'MAT-GRIT',       'name' => 'Steel grit G40',                        'type' => 'auxiliary',    'unit' => 'kg',    'stock' => 32000, 'price' => 0.85,    'supplier' => 'Abrasive Supply'],
+            ['code' => 'MAT-LIFT-LUG',   'name' => 'Lifting lug, 25 t SWL (certified)',     'type' => 'auxiliary',    'unit' => 'pcs',   'stock' => 64,    'price' => 120.00,  'supplier' => 'LiftCert'],
+        ];
+
+        $materials = [];
+        foreach ($defs as $def) {
+            $materials[$def['code']] = Material::updateOrCreate(
+                ['code' => $def['code']],
+                [
+                    'name' => $def['name'],
+                    'material_type_id' => $typeIds[$def['type']] ?? null,
+                    'unit_of_measure' => $def['unit'],
+                    'tracking_type' => 'batch',
+                    'is_manufactured' => false,
+                    'stock_quantity' => $def['stock'],
+                    'unit_price' => $def['price'],
+                    'supplier_name' => $def['supplier'],
+                    'is_active' => true,
+                ]
+            );
+        }
+
+        // Manufactured levels. `is_manufactured` plus the routing that produces
+        // them is what lets a BOM line for one explode into the level below.
+        // Cut parts are held short on purpose, so a ring section has to be
+        // netted four levels down before the shortage appears.
+        $manufactured = [
+            ['code' => 'SY-BLK-DB',   'template' => 'BLK-DB',   'name' => 'Double-bottom Block',  'stock' => 0],
+            ['code' => 'SY-BLK-SIDE', 'template' => 'BLK-SIDE', 'name' => 'Side Shell Block',     'stock' => 1],
+            ['code' => 'SY-BLK-DECK', 'template' => 'BLK-DECK', 'name' => 'Main Deck Block',      'stock' => 0],
+            ['code' => 'SY-PANEL',    'template' => 'SY_PANEL', 'name' => 'Flat Stiffened Panel', 'stock' => 6],
+            ['code' => 'SY-WEB',      'template' => 'SY_WEB',   'name' => 'Web Frame',            'stock' => 14],
+            ['code' => 'SY-SHELL',    'template' => 'SY_SHELL', 'name' => 'Formed Shell Plate',   'stock' => 9],
+            ['code' => 'SY-PART',     'template' => 'SY_PART',  'name' => 'Cut Plate Part',       'stock' => 140],
+            ['code' => 'SY-STIFF',    'template' => 'SY_STIFF', 'name' => 'Cut Stiffener',        'stock' => 220],
+        ];
+
+        $semiFinished = $typeIds['semi_finished'] ?? null;
+
+        foreach ($manufactured as $def) {
+            $template = $templates[$def['template']] ?? null;
+            if (! $template) {
+                continue;
+            }
+
+            $materials[$def['code']] = Material::updateOrCreate(
+                ['code' => $def['code']],
+                [
+                    'name' => $def['name'],
+                    'material_type_id' => $semiFinished,
+                    'unit_of_measure' => 'pcs',
+                    'tracking_type' => 'batch',
+                    'is_manufactured' => true,
+                    'producing_process_template_id' => $template->id,
+                    'stock_quantity' => $def['stock'],
+                    'is_active' => true,
+                ]
+            );
+        }
+
+        return $materials;
+    }
+
+    // ── Bill of materials ────────────────────────────────────────────────────
+
+    /**
+     * What each product is built from, level by level.
+     *
+     * The ring section runs four manufactured levels deep — block, panel, cut
+     * part, then plate — and cut parts feed panels, web frames and blocks
+     * directly, so netting has to add several parents' demand before deciding
+     * how much plate to cut. The tug skips the block level altogether.
+     *
+     * @param  array<string, ProcessTemplate>  $templates
+     * @param  array<string, Material>  $materials
+     */
+    private function seedBom(array $templates, array $materials): void
+    {
+        // [product => [[step number, material code, qty per unit, scrap %, consumed at], …]]
+        $defs = [
+            'RING-HOLD' => [
+                [2, 'SY-BLK-DB',      1,    0, 'start'],
+                [3, 'SY-BLK-SIDE',    2,    0, 'start'],
+                [4, 'SY-BLK-DECK',    1,    0, 'start'],
+                [6, 'MAT-WIRE-FCAW',  650,  5, 'during'],
+            ],
+            'TUG-HULL' => [
+                [2, 'SY-PANEL',       6,    0, 'start'],
+                [2, 'SY-WEB',         12,   0, 'start'],
+                [3, 'SY-SHELL',       10,   0, 'start'],
+                [3, 'SY-PART',        140,  2, 'start'],
+                [5, 'MAT-WIRE-FCAW',  900,  5, 'during'],
+                [7, 'MAT-EPOXY',      620,  8, 'during'],
+            ],
+            'BLK-DB' => [
+                [2, 'SY-PANEL',       4,    0, 'start'],
+                [3, 'SY-WEB',         8,    0, 'start'],
+                [3, 'SY-PART',        60,   2, 'start'],
+                [5, 'MAT-WIRE-FCAW',  420,  5, 'during'],
+                [8, 'MAT-GRIT',       2600, 10, 'during'],
+                [9, 'MAT-EPOXY',      380,  8, 'during'],
+                [10, 'MAT-LIFT-LUG',  4,    0, 'end'],
+            ],
+            'BLK-SIDE' => [
+                [2, 'SY-PANEL',       2,    0, 'start'],
+                [3, 'SY-WEB',         6,    0, 'start'],
+                [3, 'SY-PART',        40,   2, 'start'],
+                [4, 'MAT-WIRE-FCAW',  260,  5, 'during'],
+                [7, 'MAT-GRIT',       1900, 10, 'during'],
+                [8, 'MAT-EPOXY',      290,  8, 'during'],
+                [9, 'MAT-LIFT-LUG',   4,    0, 'end'],
+            ],
+            'BLK-DECK' => [
+                [2, 'SY-PANEL',       2,    0, 'start'],
+                [3, 'SY-WEB',         4,    0, 'start'],
+                [3, 'SY-PART',        30,   2, 'start'],
+                [4, 'MAT-WIRE-FCAW',  180,  5, 'during'],
+                [7, 'MAT-GRIT',       1500, 10, 'during'],
+                [8, 'MAT-EPOXY',      210,  8, 'during'],
+                [9, 'MAT-LIFT-LUG',   4,    0, 'end'],
+            ],
+            'BLK-BOW' => [
+                [3, 'SY-SHELL',       14,   0, 'start'],
+                [4, 'SY-WEB',         5,    0, 'start'],
+                [4, 'SY-PART',        35,   2, 'start'],
+                [5, 'MAT-WIRE-FCAW',  210,  5, 'during'],
+                [8, 'MAT-GRIT',       1400, 10, 'during'],
+                [9, 'MAT-EPOXY',      200,  8, 'during'],
+                [10, 'MAT-LIFT-LUG',  4,    0, 'end'],
+            ],
+            'BLK-ER' => [
+                [2, 'SY-PANEL',       4,    0, 'start'],
+                [3, 'SY-WEB',         10,   0, 'start'],
+                [3, 'SY-PART',        90,   2, 'start'],
+                [3, 'MAT-PL-DH36-20', 2.5,  6, 'start'],
+                [5, 'MAT-WIRE-FCAW',  520,  5, 'during'],
+                [9, 'MAT-GRIT',       2800, 10, 'during'],
+                [10, 'MAT-EPOXY',     410,  8, 'during'],
+                [11, 'MAT-LIFT-LUG',  6,    0, 'end'],
+            ],
+            'SPOOL' => [
+                [2, 'MAT-PIPE-DN100',   3.2, 4, 'start'],
+                [4, 'MAT-FLANGE-DN100', 2,   0, 'start'],
+                [4, 'MAT-ELBOW-DN100',  1,   0, 'start'],
+                [5, 'MAT-WIRE-FCAW',    0.4, 5, 'during'],
+            ],
+
+            // ── Interim products, deepest last ──────────────────────────────
+            'SY_PANEL' => [
+                [1, 'SY-PART',        6,    0, 'start'],
+                [3, 'SY-STIFF',       10,   1, 'start'],
+                [2, 'MAT-WIRE-SAW',   45,   3, 'during'],
+                [2, 'MAT-FLUX-SAW',   50,   5, 'during'],
+            ],
+            'SY_WEB' => [
+                [1, 'SY-PART',        4,    1, 'start'],
+                [3, 'MAT-WIRE-FCAW',  18,   5, 'during'],
+            ],
+            'SY_SHELL' => [
+                [1, 'MAT-PL-AH36-15', 1.8,  8, 'start'],
+            ],
+            'SY_PART' => [
+                // Nesting loss is the scrap on plate.
+                [1, 'MAT-PL-AH36-12', 0.35, 12, 'start'],
+                [3, 'MAT-SHOP-PRIMER', 0.6, 5, 'during'],
+                [4, 'MAT-PLASMA-CONS', 0.01, 0, 'during'],
+            ],
+            'SY_STIFF' => [
+                [2, 'MAT-HP-200',     0.37, 4, 'start'],
+            ],
+        ];
+
+        foreach ($defs as $productCode => $lines) {
+            $template = $templates[$productCode] ?? null;
+            if (! $template) {
+                continue;
+            }
+
+            $sortOrder = 0;
+
+            foreach ($lines as [$stepNumber, $code, $qty, $scrap, $consumedAt]) {
+                $material = $materials[$code] ?? null;
+                if (! $material) {
+                    continue;
+                }
+
+                // bom_items points at the step row, not its number.
+                $stepId = DB::table('template_steps')
+                    ->where('process_template_id', $template->id)
+                    ->where('step_number', $stepNumber)
+                    ->whereNull('deleted_at')
+                    ->value('id');
+
+                BomItem::updateOrCreate(
+                    ['process_template_id' => $template->id, 'material_id' => $material->id],
+                    [
+                        'template_step_id' => $stepId,
+                        'quantity_per_unit' => $qty,
+                        'scrap_percentage' => $scrap,
+                        'consumed_at' => $consumedAt,
+                        'sort_order' => $sortOrder++,
+                    ]
+                );
+            }
+        }
+    }
+
+    // ── Product revisions ────────────────────────────────────────────────────
+
+    /**
+     * Drawing revisions, and which one each block is built to.
+     *
+     * In a yard the drawing revision is the first check on every kit: building
+     * a block to a superseded drawing means cutting steel out of a finished
+     * structure. The bow block's open draft matches the backlog order that is
+     * waiting for it.
+     *
+     * @param  array<string, ProductType>  $pt
+     * @param  array<string, ProcessTemplate>  $templates
+     * @param  array<int, User>  $users
+     */
+    private function seedProductRevisions(array $pt, array $templates, array $users): void
+    {
+        $engineer = collect($users)->first();
+
+        // [product, code, status, description, change reason, released days ago]
+        $defs = [
+            ['BLK-DB', 'C', RevisionLifecycle::Obsolete, 'Original block drawing, floors with round lightening holes',
+                'Superseded by rev D after design moved the lightening holes clear of the girder connections.', 260],
+            ['BLK-DB', 'D', RevisionLifecycle::Released, 'Floors with elongated lightening holes, girder brackets revised',
+                'Approved by class with the revised scantlings. Current for NB-118 onwards.', 120],
+            ['BLK-DB', 'E', RevisionLifecycle::Draft, 'Proposed: additional manhole in the inner bottom for tank access',
+                'Owner request after the tank-entry review. Awaiting class approval.', null],
+
+            ['BLK-BOW', 'A', RevisionLifecycle::Released, 'Bow block B610, shell expansion issue 2',
+                'Initial release against the approved lines plan.', 180],
+            ['BLK-BOW', 'B', RevisionLifecycle::Draft, 'Revised shell expansion after the hull form optimisation',
+                'Design is reissuing the shell expansion for NB-119; plates cannot be nested until it is released.', null],
+
+            ['BLK-SIDE', 'B', RevisionLifecycle::Released, 'Side block with web frames every fourth frame',
+                'Approved structural drawing, class stamp on the issue sheet.', 150],
+            ['BLK-DECK', 'A', RevisionLifecycle::Released, 'Main deck block with hatch coaming',
+                'Initial release.', 140],
+            ['BLK-ER', 'B', RevisionLifecycle::Released, 'Engine room block with main-engine seating to maker drawing rev 4',
+                'Seating revised to the engine maker\'s final foundation drawing.', 90],
+            ['RING-HOLD', 'A', RevisionLifecycle::Released, 'Erection sequence and joint plan, cargo hold ring sections',
+                'Initial release with the approved lifting plans.', 110],
+            ['TUG-HULL', 'A', RevisionLifecycle::Released, 'Tug hull construction drawings, unit build',
+                'Initial release; class approval of the structural drawings attached.', 60],
+            ['SPOOL', 'A', RevisionLifecycle::Released, 'Spool fabrication standard, pipe class P2',
+                'Initial release.', 200],
+        ];
+
+        foreach ($defs as [$productCode, $code, $status, $description, $reason, $releasedAgo]) {
+            $productType = $pt[$productCode] ?? null;
+            if (! $productType) {
+                continue;
+            }
+
+            $releasedAt = $releasedAgo === null ? null : now()->subDays($releasedAgo);
+
+            ProductRevision::updateOrCreate(
+                ['product_type_id' => $productType->id, 'revision_code' => $code],
+                [
+                    'description' => $description,
+                    'change_reason' => $reason,
+                    'lifecycle_status' => $status,
+                    'process_template_id' => $status === RevisionLifecycle::Released
+                        ? ($templates[$productCode]?->id)
+                        : null,
+                    'external_ref' => sprintf('DRW-%s-%s', $productCode, $code),
+                    'effective_from' => $releasedAt,
+                    'effective_to' => $status === RevisionLifecycle::Obsolete
+                        ? now()->subDays(max(1, (int) $releasedAgo - 140))
+                        : null,
+                    'released_at' => $releasedAt,
+                    'obsolete_at' => $status === RevisionLifecycle::Obsolete
+                        ? now()->subDays(max(1, (int) $releasedAgo - 140))
+                        : null,
+                    'released_by_id' => $status === RevisionLifecycle::Draft ? null : $engineer?->id,
+                ]
+            );
+        }
+    }
+
+    // ── Material lots ────────────────────────────────────────────────────────
+
+    /**
+     * Steel received by heat number, the way class wants it traced.
+     *
+     * One lot sits in quarantine: the plates came with 3.1 certificates where
+     * hull steel needs 3.2, so they cannot be cut until the mill sends the
+     * surveyor-endorsed paperwork.
+     */
+    private function seedMaterialLots(array $materials): void
+    {
+        $lots = [
+            ['lot' => 'HEAT-AH36-7A2291', 'material' => 'MAT-PL-AH36-12', 'qty' => 62,   'unit' => 't',     'supplier_lot' => 'BSM-7A2291 / cert 3.2 no. 44817', 'days' => 18],
+            ['lot' => 'HEAT-AH36-7A2307', 'material' => 'MAT-PL-AH36-12', 'qty' => 58,   'unit' => 't',     'supplier_lot' => 'BSM-7A2307 / cert 3.2 no. 44902', 'days' => 9],
+            ['lot' => 'HEAT-AH36-8B0114', 'material' => 'MAT-PL-AH36-15', 'qty' => 47,   'unit' => 't',     'supplier_lot' => 'BSM-8B0114 / cert 3.2 no. 45020', 'days' => 12],
+            ['lot' => 'HEAT-DH36-N5518',  'material' => 'MAT-PL-DH36-20', 'qty' => 29,   'unit' => 't',     'supplier_lot' => 'NPA-N5518 / cert 3.2 no. 7731',   'days' => 21],
+            ['lot' => 'HEAT-HP200-R4420', 'material' => 'MAT-HP-200',     'qty' => 21,   'unit' => 't',     'supplier_lot' => 'PRM-R4420 / cert 3.2 no. 1183',   'days' => 15],
+            ['lot' => 'HEAT-HP160-R4433', 'material' => 'MAT-HP-160',     'qty' => 14,   'unit' => 't',     'supplier_lot' => 'PRM-R4433 / cert 3.2 no. 1190',   'days' => 15],
+            ['lot' => 'LOT-PIPE-DN100-0626', 'material' => 'MAT-PIPE-DN100', 'qty' => 320, 'unit' => 'm',    'supplier_lot' => 'MPS-DN100-0626 / cert 3.1',       'days' => 25],
+            ['lot' => 'LOT-FCAW-2611',    'material' => 'MAT-WIRE-FCAW',  'qty' => 2400, 'unit' => 'kg',    'supplier_lot' => 'WTC-E71T1-2611',                  'days' => 7],
+            ['lot' => 'LOT-EPOXY-B7710',  'material' => 'MAT-EPOXY',      'qty' => 2600, 'unit' => 'litre', 'supplier_lot' => 'MCL-B7710, shelf life 18 months', 'days' => 30],
+        ];
+
+        foreach ($lots as $def) {
+            $material = $materials[$def['material']] ?? null;
+            if (! $material) {
+                continue;
+            }
+
+            MaterialLot::updateOrCreate(
+                ['lot_number' => $def['lot']],
+                [
+                    'material_id' => $material->id,
+                    'quantity_received' => $def['qty'],
+                    'quantity_available' => $def['qty'],
+                    'unit_of_measure' => $def['unit'],
+                    'received_at' => now()->subDays($def['days']),
+                    'status' => MaterialLot::STATUS_RELEASED,
+                    'supplier_lot_no' => $def['supplier_lot'],
+                ]
+            );
+        }
+
+        if ($plate = $materials['MAT-PL-AH36-12'] ?? null) {
+            MaterialLot::updateOrCreate(
+                ['lot_number' => 'HEAT-AH36-7A2350'],
+                [
+                    'material_id' => $plate->id,
+                    'quantity_received' => 26,
+                    'quantity_available' => 26,
+                    'unit_of_measure' => 't',
+                    'received_at' => now()->subDays(2),
+                    'status' => MaterialLot::STATUS_QUARANTINE,
+                    'supplier_lot_no' => 'BSM-7A2350 / cert 3.1 only',
+                    'hold_reason' => 'Delivered with EN 10204 3.1 certificates; hull steel needs 3.2 endorsed by the class surveyor. Do not nest or cut until the mill sends them.',
+                    'held_at' => now()->subDays(2),
+                ]
+            );
+        }
+    }
+
+    // ── Reported issues ──────────────────────────────────────────────────────
+
+    /**
+     * Problems the yard reported, each tied to the product and the routing step
+     * it happened on — the step's name is part of the record, so an NDT finding
+     * never lands on a fitting step.
+     *
+     * The two live blocking problems are on different products, so each can
+     * stop its own running order.
+     *
+     * [line, type, product, step, title, description, status, hours ago | null = right now]
+     *
+     * @var array<int, array{0: string, 1: string, 2: string, 3: string, 4: string, 5: string, 6: string, 7: int|null}>
+     */
+    public const ISSUES = [
+        ['BLOCK', 'WELD_DEFECT', 'BLK-DB', 'NDT — UT / MT', 'UT indication on inner-bottom butt at frame 74',
+            'Linear indication about 40 mm long at 8 mm depth on the butt between panels P2 and P3. Marked out for gouging and repair; the surveyor will witness the re-test before the block moves.',
+            Issue::STATUS_OPEN, null],
+        ['BLOCK', 'DIM_DEVIATION', 'BLK-BOW', 'Dimensional control', 'Bow block 14 mm out at the erection butt',
+            'Total-station survey puts the shell edge at frame 142 14 mm inboard of the design line against ±5 mm. Block held on the pin jig while design decides between fairing and an insert plate.',
+            Issue::STATUS_ACKNOWLEDGED, 3],
+        ['NCCUT', 'PLASMA_CONSUMABLE', 'SY_PART', 'CNC plasma cutting', 'Bevel quality dropping on plasma #1',
+            'Dross on the underside and the bevel angle drifting on 15 mm plate. Electrode and nozzle at end of life — changing them at the end of this nest.',
+            Issue::STATUS_OPEN, null],
+
+        ['COATING', 'COATING_DFT', 'BLK-SIDE', 'Coating', 'Low DFT on the stripe coat, block B320',
+            'Readings of 180–210 µm against a 250 µm minimum along the longitudinals. Extra stripe coat applied and re-measured before the second full coat.',
+            Issue::STATUS_RESOLVED, 20],
+        ['SUBASM', 'DISTORTION', 'SY_WEB', 'Weld web frame', 'Web frames bowing after welding',
+            'Face plates pulled 6 mm out of line. Welding sequence changed to balanced from the centre, strongbacks added and the affected frames faired.',
+            Issue::STATUS_RESOLVED, 30],
+        ['PRETREAT', 'MATERIAL_CERT', 'SY_PART', 'Mill certificate & heat check', 'Plates delivered with 3.1 instead of 3.2 certificates',
+            'Eleven AH36 plates arrived with mill certificates only; class requires 3.2 for hull steel. Plates quarantined until the endorsed certificates came through.',
+            Issue::STATUS_CLOSED, 6 * 24 + 3],
+        ['NCCUT', 'HEAT_MISMATCH', 'SY_PART', 'CNC plasma cutting', 'Heat number on the plate does not match the nest',
+            'Nest N-4471 called for heat 7A2291, the plate on the table was 7A2307. Same grade and thickness, but traceability would have broken — swapped before cutting.',
+            Issue::STATUS_CLOSED, 4 * 24 + 6],
+        ['BERTH', 'CRANE_DOWN', 'RING-HOLD', 'Erect side blocks', 'Gantry crane hoist brake fault',
+            'Brake fault alarm during the pre-lift check. Lift postponed; crane service replaced the brake lining and repeated the load test before lifting resumed.',
+            Issue::STATUS_CLOSED, 9 * 24 + 2],
+        ['BERTH', 'HOT_WORK_PERMIT', 'RING-HOLD', 'Erection joint welding', 'Hot work started in tank 3P without a gas-free certificate',
+            'Stopped by the safety officer. Tank ventilated, gas-free certificate issued and the permit re-issued before welding resumed.',
+            Issue::STATUS_CLOSED, 12 * 24 + 5],
+        ['BLOCK', 'DRAWING_REV', 'BLK-DB', 'Block kit & drawing check', 'Floors cut to revision C, block released at revision D',
+            'Revision D moved the lightening holes. Six floors were re-cut before fitting started; kit check now compares the nest revision with the work order.',
+            Issue::STATUS_CLOSED, 15 * 24],
+    ];
+
+    /**
+     * Where each seeded issue happened, keyed by its title.
+     *
+     * @return array<string, array{line: string, product: string, step: string}>
+     */
+    public static function issueContexts(): array
+    {
+        $contexts = [];
+        foreach (self::ISSUES as [$line, , $product, $step, $title]) {
+            $contexts[$title] = ['line' => $line, 'product' => $product, 'step' => $step];
+        }
+
+        return $contexts;
+    }
+
+    /**
+     * Put each issue on an order of the product it names: a live problem on a
+     * running order (which a blocking type then stops), history on a finished
+     * one, preferring the issue's own line and an order no other live problem
+     * has taken.
+     *
+     * @param  array<string, Line>  $lines
+     * @param  array<int, User>  $users
+     */
+    private function seedIssues(array $lines, array $users): void
+    {
+        $types = IssueType::pluck('id', 'code');
+
+        $reporters = collect($users)->filter(fn (User $u) => $u->hasRole('Operator'))->values();
+        if ($reporters->isEmpty()) {
+            $reporters = collect($users)->values();
+        }
+
+        if ($types->isEmpty() || $reporters->isEmpty()) {
+            return;
+        }
+
+        $running = [WorkOrder::STATUS_IN_PROGRESS, WorkOrder::STATUS_BLOCKED];
+        $products = ProductType::pluck('id', 'code');
+        $taken = [];
+
+        $orderFor = function (string $lineCode, string $productCode, bool $live) use ($lines, $products, $running, &$taken): ?WorkOrder {
+            $productId = $products[$productCode] ?? null;
+            if (! $productId) {
+                return null;
+            }
+            $lineId = isset($lines[$lineCode]) ? $lines[$lineCode]->id : null;
+
+            return WorkOrder::where('order_no', 'like', self::ORDER_PREFIX.'%')
+                ->where('product_type_id', $productId)
+                ->whereNotNull('planned_start_at')
+                ->orderBy('order_no')
+                ->get()
+                ->sortBy(fn (WorkOrder $wo) => [
+                    in_array($wo->status, $live ? $running : [WorkOrder::STATUS_DONE], true) ? 0 : 1,
+                    $wo->line_id === $lineId ? 0 : 1,
+                    $live && in_array($wo->id, $taken, true) ? 1 : 0,
+                ])
+                ->first();
+        };
+
+        foreach (self::ISSUES as $i => [$lineCode, $typeCode, $productCode, , $title, $description, $status, $hoursAgo]) {
+            $live = in_array($status, [Issue::STATUS_OPEN, Issue::STATUS_ACKNOWLEDGED], true);
+            $workOrder = $orderFor($lineCode, $productCode, $live);
+            $typeId = $types[$typeCode] ?? null;
+
+            if (! $workOrder || ! $typeId) {
+                continue;
+            }
+            if ($live) {
+                $taken[] = $workOrder->id;
+            }
+
+            $reportedAt = $hoursAgo === null ? now() : now()->subHours((int) round($hoursAgo));
+            $reporter = $reporters[$i % $reporters->count()];
+
+            Issue::updateOrCreate(
+                ['work_order_id' => $workOrder->id, 'title' => $title],
+                [
+                    'issue_type_id' => $typeId,
+                    'description' => $description,
+                    'status' => $status,
+                    'reported_by_id' => $reporter->id,
+                    'reported_at' => $reportedAt,
+                    'acknowledged_at' => in_array($status, [Issue::STATUS_ACKNOWLEDGED, Issue::STATUS_RESOLVED, Issue::STATUS_CLOSED], true)
+                        ? $reportedAt->copy()->addMinutes(20) : null,
+                    'resolved_at' => in_array($status, [Issue::STATUS_RESOLVED, Issue::STATUS_CLOSED], true)
+                        ? $reportedAt->copy()->addHours(6) : null,
+                    'closed_at' => $status === Issue::STATUS_CLOSED
+                        ? $reportedAt->copy()->addHours(20) : null,
+                ]
+            );
+
+            // A blocking type stops a running order; it cannot stop a finished
+            // or unstarted one without contradicting its history.
+            if ($live && IssueType::find($typeId)?->is_blocking
+                && in_array($workOrder->status, $running, true)) {
+                $workOrder->forceFill(['status' => WorkOrder::STATUS_BLOCKED])->saveQuietly();
+            }
+        }
+    }
+
+    // ── Process segments ─────────────────────────────────────────────────────
+
+    private function seedProcessSegments(): void
+    {
+        $defs = [
+            ['code' => 'SEG-SY-PRETREAT', 'name' => 'Steel Pre-treatment',      'description' => 'Straightening, shot-blasting and shop priming of plates and profiles', 'segment_type' => 'production', 'duration' => 8,    'operators' => 2, 'instruction' => 'Check heat number against the certificate, straighten, blast to Sa 2½ and prime. DFT check on the first plate of every batch.'],
+            ['code' => 'SEG-SY-CUT',      'name' => 'CNC Cutting',              'description' => 'Plasma and oxy-fuel cutting of nested plates with part and heat marking', 'segment_type' => 'production', 'duration' => 12,   'operators' => 1, 'instruction' => 'Load the nest, confirm the plate heat number matches, cut and mark. Check the first part against the nest drawing.'],
+            ['code' => 'SEG-SY-PANEL',    'name' => 'Panel Welding',            'description' => 'One-sided SAW butt welding and stiffener fillet welding',             'segment_type' => 'production', 'duration' => 240,  'operators' => 3, 'instruction' => 'Weld to the WPS on the traveller and record welder IDs. Flatness check before release.'],
+            ['code' => 'SEG-SY-SUBASM',   'name' => 'Sub-assembly Fitting & Welding', 'description' => 'Web frames, floors, girders and brackets',                     'segment_type' => 'production', 'duration' => 240,  'operators' => 2, 'instruction' => 'Fit to the marking, weld balanced from the centre and check distortion before release.'],
+            ['code' => 'SEG-SY-BLOCK',    'name' => 'Block Assembly',           'description' => 'Hull block assembly on flat or pin jigs',                           'segment_type' => 'production', 'duration' => 2880, 'operators' => 6, 'instruction' => 'Build to the block assembly sequence and record WPS and welder ID for every joint on the weld map.'],
+            ['code' => 'SEG-SY-NDT',      'name' => 'Non-destructive Testing',  'description' => 'UT and MT of welds to the NDT plan, class witness points',           'segment_type' => 'inspection', 'duration' => 240,  'operators' => 1, 'instruction' => 'Test to the NDT plan, report indications with location and size, re-test repairs with the surveyor.'],
+            ['code' => 'SEG-SY-COAT',     'name' => 'Blasting & Coating',       'description' => 'Block blasting and coating under controlled conditions',             'segment_type' => 'production', 'duration' => 1440, 'operators' => 3, 'instruction' => 'Blast to Sa 2½, coat to the paint specification and log DFT, humidity and dew point per coat.'],
+            ['code' => 'SEG-SY-ERECT',    'name' => 'Erection',                 'description' => 'Block lifting, fairing and erection-joint welding on the berth',     'segment_type' => 'production', 'duration' => 2880, 'operators' => 8, 'instruction' => 'Lift only to the approved lifting plan, fair before welding, and hold a valid hot-work permit for every tank entry.'],
+            ['code' => 'SEG-SY-PIPE',     'name' => 'Spool Fabrication',        'description' => 'Pipe cutting, bending, welding and hydrostatic testing',             'segment_type' => 'production', 'duration' => 120,  'operators' => 2, 'instruction' => 'Fabricate to the isometric revision, hydro-test at 1.5 × design pressure and tag by block.'],
+        ];
+
+        foreach ($defs as $def) {
+            ProcessSegment::updateOrCreate(
+                ['code' => $def['code']],
+                [
+                    'name' => $def['name'],
+                    'description' => $def['description'],
+                    'segment_type' => $def['segment_type'],
+                    'estimated_duration_minutes' => $def['duration'],
+                    'required_operators' => $def['operators'],
+                    'standard_instruction' => $def['instruction'],
+                    'is_active' => true,
+                ]
+            );
+        }
+    }
+
+    // ── Tools & equipment ────────────────────────────────────────────────────
+
+    /**
+     * The kit that wears out, needs calibrating or must be certified before it
+     * lifts. Statuses cover all four the model knows and service dates straddle
+     * today, so the page shows kit that is overdue, due soon and fine.
+     *
+     * @return array<string, Tool>
+     */
+    private function seedTools(): array
+    {
+        $defs = [
+            ['code' => 'TL-SY-GANTRY',     'name' => 'Goliath gantry crane — hoist, brakes & limit switches', 'status' => Tool::STATUS_IN_USE,      'dueInDays' => 5,    'description' => 'Weekly inspection, annual certified load test. No lift without a valid inspection record.'],
+            ['code' => 'TL-SY-SPREADER',   'name' => 'Lifting beam & shackle set (SWL 150 t)',                'status' => Tool::STATUS_AVAILABLE,   'dueInDays' => 21,   'description' => 'Certified lifting gear. Check the certificate and the SWL marking before every block lift.'],
+            ['code' => 'TL-SY-PLASMA-1',   'name' => 'Plasma torch & bevel head (plasma #1)',                 'status' => Tool::STATUS_MAINTENANCE, 'dueInDays' => -2,   'description' => 'Bevel angle drifting. Torch stripped for new consumables and a height-control check.'],
+            ['code' => 'TL-SY-SAW-HEAD',   'name' => 'SAW welding head & flux recovery (panel line)',         'status' => Tool::STATUS_IN_USE,      'dueInDays' => 9,    'description' => 'Clean the contact tip and check flux recovery — wet flux gives porosity in the butt welds.'],
+            ['code' => 'TL-SY-FCAW',       'name' => 'FCAW welding power sources (sub-assembly bays)',        'status' => Tool::STATUS_IN_USE,      'dueInDays' => 14,   'description' => 'Annual calibration of current and voltage meters so WPS parameters can be proven.'],
+            ['code' => 'TL-SY-UT',         'name' => 'Ultrasonic flaw detector & calibration blocks',         'status' => Tool::STATUS_IN_USE,      'dueInDays' => 3,    'description' => 'Monthly calibration on the V1/V2 blocks; daily check before testing. Class will ask for the record.'],
+            ['code' => 'TL-SY-MT',         'name' => 'Magnetic particle yoke',                                'status' => Tool::STATUS_AVAILABLE,   'dueInDays' => 40,   'description' => 'Lift test every six months.'],
+            ['code' => 'TL-SY-TOTALSTN',   'name' => 'Total station & reflector targets',                     'status' => Tool::STATUS_IN_USE,      'dueInDays' => 18,   'description' => 'Annual calibration. A drifted instrument passes a block that will not fit on the berth.'],
+            ['code' => 'TL-SY-DFT',        'name' => 'Coating thickness gauge & hygrometer',                  'status' => Tool::STATUS_IN_USE,      'dueInDays' => 7,    'description' => 'Verify the DFT gauge on the shims daily; PSPC records are worthless with an unverified gauge.'],
+            ['code' => 'TL-SY-PINJIG',     'name' => 'Pin jig for curved blocks',                             'status' => Tool::STATUS_IN_USE,      'dueInDays' => 60,   'description' => 'Check pin heights against the jig table with the total station before every block.'],
+            ['code' => 'TL-SY-BLAST',      'name' => 'Blast pots & grit recovery system',                     'status' => Tool::STATUS_IN_USE,      'dueInDays' => 11,   'description' => 'Check hoses, nozzles and the dust collector; contaminated grit spoils the surface profile.'],
+            ['code' => 'TL-SY-HYDRO',      'name' => 'Hydrotest pump & calibrated gauges',                    'status' => Tool::STATUS_AVAILABLE,   'dueInDays' => 25,   'description' => 'Gauges calibrated every six months; the certificate goes with every spool test record.'],
+            ['code' => 'TL-SY-BEND-DIES',  'name' => 'Pipe bender dies DN50–DN150',                           'status' => Tool::STATUS_AVAILABLE,   'dueInDays' => 35,   'description' => 'Inspect for wear and wrinkling marks on the inside of the bend.'],
+            ['code' => 'TL-SY-OXY-MANUAL', 'name' => 'Manual oxy-fuel cutting rig (legacy)',                  'status' => Tool::STATUS_RETIRED,     'dueInDays' => null, 'description' => 'Replaced by the CNC oxy-fuel cutter. Kept for scrapping.'],
+        ];
+
+        $tools = [];
+
+        foreach ($defs as $def) {
+            $tools[$def['code']] = Tool::updateOrCreate(
+                ['code' => $def['code']],
+                [
+                    'name' => $def['name'],
+                    'description' => $def['description'],
+                    'status' => $def['status'],
+                    'next_service_at' => $def['dueInDays'] === null
+                        ? null
+                        : now()->addDays($def['dueInDays'])->toDateString(),
+                ]
+            );
+        }
+
+        return $tools;
+    }
+
+    // ── Maintenance schedules & events ───────────────────────────────────────
+
+    /** @param array<string, Tool> $tools */
+    private function seedMaintenanceSchedulesAndEvents(array $lines, array $workstations, array $tools = []): void
+    {
+        $schedules = [];
+
+        $schedules['crane'] = MaintenanceSchedule::updateOrCreate(
+            ['name' => 'Weekly Gantry Crane Inspection'],
+            [
+                'tool_id' => $tools['TL-SY-GANTRY']?->id,
+                'description' => 'Hoist brakes, wire ropes, limit switches and rail clamps. Inspection record required before any block lift.',
+                'line_id' => $lines['BERTH']->id,
+                'workstation_id' => $workstations['SY-GANTRY']->id,
+                'event_type' => 'planned',
+                'frequency' => 'weekly',
+                'interval_value' => 1,
+                'preferred_time' => '06:00',
+                'next_due_at' => now()->next('Monday')->setTime(6, 0),
+                'is_active' => true,
+            ]
+        );
+
+        $schedules['plasma'] = MaintenanceSchedule::updateOrCreate(
+            ['name' => 'Daily Plasma Consumables Check'],
+            [
+                'tool_id' => $tools['TL-SY-PLASMA-1']?->id,
+                'description' => 'Inspect electrode and nozzle wear, check the bevel angle on a test cut',
+                'line_id' => $lines['NCCUT']->id,
+                'workstation_id' => $workstations['SY-PLASMA-1']->id,
+                'event_type' => 'planned',
+                'frequency' => 'daily',
+                'interval_value' => 1,
+                'preferred_time' => '06:00',
+                'next_due_at' => now()->addDay()->setTime(6, 0),
+                'is_active' => true,
+            ]
+        );
+
+        $schedules['ut'] = MaintenanceSchedule::updateOrCreate(
+            ['name' => 'Monthly UT Equipment Calibration'],
+            [
+                'tool_id' => $tools['TL-SY-UT']?->id,
+                'description' => 'Calibrate the flaw detector and probes on the V1/V2 blocks and file the record for class',
+                'line_id' => $lines['BLOCK']->id,
+                'workstation_id' => $workstations['SY-NDT']->id,
+                'event_type' => 'inspection',
+                'frequency' => 'monthly',
+                'interval_value' => 1,
+                'preferred_time' => '07:00',
+                'next_due_at' => now()->addDays(3)->setTime(7, 0),
+                'is_active' => true,
+            ]
+        );
+
+        $schedules['dft'] = MaintenanceSchedule::updateOrCreate(
+            ['name' => 'Daily Paint Hall Gauge Verification'],
+            [
+                'tool_id' => $tools['TL-SY-DFT']?->id,
+                'description' => 'Verify the DFT gauge on the calibration shims and the hygrometer against the reference',
+                'line_id' => $lines['COATING']->id,
+                'workstation_id' => $workstations['SY-PAINT-HALL']->id,
+                'event_type' => 'inspection',
+                'frequency' => 'daily',
+                'interval_value' => 1,
+                'preferred_time' => '06:15',
+                'next_due_at' => now()->addDay()->setTime(6, 15),
+                'is_active' => true,
+            ]
+        );
+
+        $events = [
+            [
+                'title' => 'Gantry Crane Inspection (completed)',
+                'event_type' => 'planned',
+                'status' => 'completed',
+                'line_id' => $lines['BERTH']->id,
+                'workstation_id' => $workstations['SY-GANTRY']->id,
+                'schedule_id' => $schedules['crane']->id,
+                'scheduled_at' => now()->subWeek()->setTime(6, 0),
+                'scheduled_end_at' => now()->subWeek()->setTime(8, 0),
+                'description' => 'Ropes, brakes and limit switches within limits. Crane released for lifting.',
+            ],
+            [
+                'title' => 'Hoist Brake Repair — Gantry Crane (completed)',
+                'event_type' => 'corrective',
+                'status' => 'completed',
+                'line_id' => $lines['BERTH']->id,
+                'workstation_id' => $workstations['SY-GANTRY']->id,
+                'schedule_id' => null,
+                'scheduled_at' => now()->subDays(9)->setTime(8, 0),
+                'scheduled_end_at' => now()->subDays(9)->setTime(16, 0),
+                'description' => 'Brake lining replaced after the pre-lift fault alarm; load test repeated before lifting resumed.',
+            ],
+            [
+                'title' => 'Plasma #1 Torch Rebuild (in progress)',
+                'event_type' => 'corrective',
+                'status' => 'in_progress',
+                'line_id' => $lines['NCCUT']->id,
+                'workstation_id' => $workstations['SY-PLASMA-1']->id,
+                'schedule_id' => $schedules['plasma']->id,
+                'scheduled_at' => now()->subHours(2),
+                'scheduled_end_at' => now()->addHours(2),
+                'description' => 'New electrode and nozzle, height control re-calibrated. Plasma #2 takes the nests meanwhile.',
+            ],
+            [
+                'title' => 'UT Calibration (due this week)',
+                'event_type' => 'inspection',
+                'status' => 'pending',
+                'line_id' => $lines['BLOCK']->id,
+                'workstation_id' => $workstations['SY-NDT']->id,
+                'schedule_id' => $schedules['ut']->id,
+                'scheduled_at' => now()->addDays(3)->setTime(7, 0),
+                'scheduled_end_at' => now()->addDays(3)->setTime(9, 0),
+                'description' => 'Monthly calibration before the NDT of block B210.',
+            ],
+        ];
+
+        foreach ($events as $event) {
+            MaintenanceEvent::updateOrCreate(['title' => $event['title']], $event);
+        }
+    }
+
+    // ── Inspection plans ─────────────────────────────────────────────────────
+
+    private function seedInspectionPlans(array $materials): void
+    {
+        $plans = [
+            [
+                'name' => 'Hull Plate Incoming Inspection',
+                'material' => 'MAT-PL-AH36-12',
+                'description' => 'Goods-in check for hull plate: 3.2 certificate, heat number, class stamp, thickness and surface',
+                'criteria' => ['certificate_3_2', 'heat_number_match', 'class_stamp', 'thickness', 'surface_condition'],
+            ],
+            [
+                'name' => 'Bulb Flat Incoming Inspection',
+                'material' => 'MAT-HP-200',
+                'description' => 'Goods-in check for profiles: certificate, heat number, dimensions and straightness',
+                'criteria' => ['certificate_3_2', 'heat_number_match', 'profile_dimensions', 'straightness'],
+            ],
+            [
+                'name' => 'Welding Consumables Incoming Inspection',
+                'material' => 'MAT-WIRE-FCAW',
+                'description' => 'Goods-in check for welding wire: class approval, batch certificate and packaging',
+                'criteria' => ['class_approval', 'batch_certificate', 'packaging_intact'],
+            ],
+            [
+                'name' => 'Coating Incoming Inspection',
+                'material' => 'MAT-EPOXY',
+                'description' => 'Goods-in check for coatings: batch number, shelf life and PSPC type approval',
+                'criteria' => ['batch_number', 'shelf_life', 'pspc_type_approval'],
+            ],
+        ];
+
+        foreach ($plans as $def) {
+            $material = $materials[$def['material']] ?? null;
+            if (! $material) {
+                continue;
+            }
+
+            // Published, so the plan is offered when an inspection starts.
+            InspectionPlan::updateOrCreate(
+                ['name' => $def['name']],
+                [
+                    'description' => $def['description'],
+                    'material_id' => $material->id,
+                    'criteria' => InspectionPlan::normalizeCriteria($def['criteria']),
+                    'is_active' => true,
+                    'published_at' => now(),
+                ]
+            );
+        }
+    }
+
+    // ── OEE records ──────────────────────────────────────────────────────────
+
+    /**
+     * Two weeks of OEE for the shops that run on machine time. Block assembly,
+     * coating and erection are measured in man-hours and progress, not OEE.
+     */
+    private function seedOeeRecords(array $lines): void
+    {
+        // [line => [min, max] units per day]
+        $output = [
+            'PRETREAT' => [60, 140],
+            'NCCUT' => [180, 420],
+            'PANEL' => [2, 5],
+            'SUBASM' => [8, 24],
+            'PIPE' => [20, 55],
+        ];
+
+        foreach ($output as $code => [$min, $max]) {
+            $line = $lines[$code] ?? null;
+            if (! $line) {
+                continue;
+            }
+
+            for ($day = -14; $day <= 0; $day++) {
+                $date = now()->addDays($day)->format('Y-m-d');
+
+                $planned = mt_rand(420, 480);
+                $downtime = mt_rand(25, 110); // crane waits, consumable changes, set-ups
+                $operating = $planned - $downtime;
+                $totalProduced = mt_rand($min, $max);
+                $scrap = mt_rand(0, (int) max(1, $totalProduced * 0.04));
+                $good = $totalProduced - $scrap;
+
+                $availability = round($operating / max($planned, 1) * 100, 1);
+                $performance = round(mt_rand(62, 92), 1);
+                $quality = $totalProduced > 0 ? round($good / $totalProduced * 100, 1) : 100;
+                $oee = round($availability * $performance * $quality / 10000, 1);
+
+                OeeRecord::updateOrCreate(
+                    ['line_id' => $line->id, 'record_date' => $date],
+                    [
+                        'planned_minutes' => $planned,
+                        'operating_minutes' => $operating,
+                        'downtime_minutes' => $downtime,
+                        'total_produced' => $totalProduced,
+                        'good_produced' => $good,
+                        'scrap_qty' => $scrap,
+                        'availability_pct' => $availability,
+                        'performance_pct' => $performance,
+                        'quality_pct' => $quality,
+                        'oee_pct' => $oee,
+                    ]
+                );
+            }
+        }
+    }
+}

@@ -192,6 +192,8 @@
                     firewall they were never told about is entitled to call it a
                     leak, and on a factory network they would be right.
                 --}}
+                {{-- Not offered when OPENMES_TELEMETRY=false forces reporting off (offline deployments). --}}
+                @unless (\App\Support\TelemetrySettings::forcedOff())
                 <div class="border border-gray-200 rounded-lg p-4 mb-6">
                     {{--
                         The hidden field carries the "no" an unticked checkbox
@@ -220,6 +222,7 @@
                         </span>
                     </label>
                 </div>
+                @endunless
 
                 <div class="flex justify-end">
                     <button

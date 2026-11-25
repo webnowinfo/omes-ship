@@ -39,6 +39,11 @@ class UpdateController extends Controller
     {
         $current = config('version.current', 'v0.0.0');
 
+        // Offline / customised build: never contact the update server.
+        if (! config('version.updates_enabled')) {
+            return response()->json(['available' => false, 'current' => $current, 'disabled' => true]);
+        }
+
         $remote = Cache::remember(self::CACHE_KEY, self::CACHE_TTL, function () {
             try {
                 $response = Http::timeout(5)->get(self::CHECK_URL);
@@ -75,6 +80,10 @@ class UpdateController extends Controller
      */
     public function apply(): RedirectResponse
     {
+        if (! config('version.updates_enabled')) {
+            return redirect()->back()->with('error', __('Online updates are disabled on this installation.'));
+        }
+
         // Atomic race-free guard: only one apply() can hold this lock at a
         // time. The previous soft-check on STATUS_CACHE_KEY was vulnerable to a
         // TOCTOU race when two admins clicked the button in the same tick.

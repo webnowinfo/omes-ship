@@ -1264,12 +1264,14 @@ export default function System() {
                                 </div>
                             </div>
 
-                            {/* Telemetry */}
-                            <TelemetryCard
-                                enabled={data.telemetry_enabled}
-                                onChange={(v) => setData('telemetry_enabled', v)}
-                                lastSentAt={settings.telemetry_last_sent_at}
-                            />
+                            {/* Telemetry — hidden when OPENMES_TELEMETRY=false forces it off */}
+                            {!settings.telemetry_forced_off && (
+                                <TelemetryCard
+                                    enabled={data.telemetry_enabled}
+                                    onChange={(v) => setData('telemetry_enabled', v)}
+                                    lastSentAt={settings.telemetry_last_sent_at}
+                                />
+                            )}
 
                             {/* CORS */}
                             <div className={CARD_CLASS}>

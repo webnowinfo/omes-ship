@@ -126,6 +126,28 @@ class ShiftMonitorDemoSeeder extends Seeder
         'kitting' => 120,
         'flatpack_packing' => 60,
         'palletising' => 200,
+        // Shipyard: cut parts come off the plasma in dozens an hour; panels,
+        // blocks and erection are counted in joints or lifts, a few an hour.
+        'straightener' => 10,
+        'shot_blast' => 12,
+        'plasma_cutter' => 45,
+        'oxy_cutter' => 18,
+        'profile_cutter' => 30,
+        'plate_forming' => 4,
+        'panel_welding' => 3,
+        'subassembly_bay' => 3,
+        'block_jig' => 2,
+        'ndt' => 6,
+        'dimensional_control' => 4,
+        'pipe_cutter' => 20,
+        'pipe_bender' => 15,
+        'spool_welding' => 2,
+        'pressure_test' => 4,
+        'blast_hall' => 2,
+        'paint_hall' => 2,
+        'gantry_crane' => 2,
+        'building_berth' => 2,
+        'erection_welding' => 2,
     ];
 
     private const DEFAULT_RATE = 500;

@@ -8,6 +8,7 @@ use Database\Seeders\BakeryDemoSeeder;
 use Database\Seeders\MachineShopDemoSeeder;
 use Database\Seeders\PanelFurnitureDemoSeeder;
 use Database\Seeders\PrintShopDemoSeeder;
+use Database\Seeders\ShipyardDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -31,6 +32,7 @@ class DemoHorizonTest extends TestCase
             'machine shop' => [MachineShopDemoSeeder::class],
             'bakery' => [BakeryDemoSeeder::class],
             'panel furniture' => [PanelFurnitureDemoSeeder::class],
+            'shipyard' => [ShipyardDemoSeeder::class],
             'air filter' => [AirFilterDemoSeeder::class],
         ];
     }

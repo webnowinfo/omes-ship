@@ -7,6 +7,40 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- **Shipyard example company** (*Commercial shipyard*), offered on the first-run
+  onboarding screen and in *Settings → Data* next to the other four. A yard building
+  steel hulls block by block: eight shops in the order steel moves (pre-treatment,
+  CNC cutting, panel line, sub-assembly, block assembly, pipe shop, blasting and
+  painting, building berth) with 25 stations. It has two sister cargo ships, a 32 m harbour
+  tug built as one unit and the next contract waiting in the backlog. The BOM runs
+  four manufactured levels from erected ring section to block, stiffened panel, cut
+  plate part and hull plate. Steel lots carry heat numbers, one is quarantined for a
+  missing EN 10204 3.2 certificate. Issues the yard actually stops for (NDT
+  indication, block out of tolerance at the erection butt, crane fault, hot work
+  without a gas-free certificate) are filed against the product and routing step
+  they name. Covered by the generic demo-dataset tests and its own
+  `ShipyardDemoSeederTest`.
+
+### Changed
+
+- **Runs on a network with no internet access.** Nothing the application serves or
+  does at runtime contacts an external host any more:
+  - **Fonts**: Geist and Geist Mono are bundled from `@fontsource/geist` and
+    `@fontsource/geist-mono` (OFL-1.1) instead of loaded from Google Fonts on every
+    page view.
+  - **API docs** (`/docs/api`): Stoplight Elements 8.4.2, the version Scramble pins, is
+    served from `public/vendor/stoplight-elements/` through an override of Scramble's
+    docs view, instead of from unpkg.com.
+  - **Online self-update is off by default** (`OPENMES_UPDATES_ENABLED`, default
+    `false`). The update check returns "no update" without contacting
+    getopenmes.com, and applying an update is refused. Applying would also have
+    copied the upstream release over local customisations.
+  - **Usage reporting**: `.env.example` sets `OPENMES_TELEMETRY=false`. When the
+    environment forces reporting off, the installer and *Settings → System* no longer
+    show a toggle that would have no effect.
+
 ## [0.29.3] - 2026-11-18
 
 ### Changed

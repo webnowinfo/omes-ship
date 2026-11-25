@@ -274,14 +274,27 @@ Logs are in `backend/storage/logs/`.
 
 ---
 
-## Usage reporting
+## Offline operation
 
-OpenMES sends anonymous usage statistics about itself once a day: versions,
-which features are enabled, rough size bands and where errors occur. It never
-sends data you entered (no order, product, lot or personal data). It is on by
-default; switch it off in the setup wizard or later under **Settings → System →
-Usage reporting**. Preview what would be sent with
-`php artisan telemetry:send --dry-run`. Details: [docs/telemetry.md](docs/telemetry.md).
+This build runs on a local network with **no internet access**:
+
+- **Fonts and frontend assets** are bundled at build time (`npm run build`); pages
+  load nothing from external hosts.
+- **API docs** (`/docs/api`) use a local copy of Stoplight Elements in
+  `backend/public/vendor/stoplight-elements/`.
+- **Usage reporting is off.** `OPENMES_TELEMETRY=false` (set in `.env.example`)
+  stops it before any request is attempted, and the installer and Settings toggles
+  are hidden. Details: [docs/telemetry.md](docs/telemetry.md).
+- **Online self-update is off.** `OPENMES_UPDATES_ENABLED=false` (the default in
+  `config/version.php`). Upgrading means deploying a new build of this repository
+  and running `php artisan migrate --force`.
+- **Webhooks and ERP calls** go only to URLs you configure. Receivers on the local
+  network must be allowed on the **Webhooks** page.
+
+Internet access is only needed on the machine that **builds** the application
+(`composer install`, `npm ci`, `npm run build`). To install on an offline server,
+build on a connected machine and copy the result, including `backend/vendor`,
+`backend/node_modules` (only needed to rebuild) and `backend/public/build`.
 
 ---
 

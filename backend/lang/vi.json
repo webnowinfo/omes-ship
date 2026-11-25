@@ -7223,5 +7223,8 @@
     "Change disposition": "Thay đổi quyết định xử lý",
     "Complete the inspection before applying a disposition.": "Hoàn thành lượt kiểm tra trước khi đưa ra quyết định xử lý.",
     "This inspection plan does not apply to the selected material.": "Kế hoạch kiểm tra này không áp dụng cho vật liệu đã chọn.",
-    "Quality permissions can only be granted to a personal account, not a shared workstation login.": "Quyền hạn chất lượng chỉ có thể cấp cho tài khoản cá nhân, không cấp cho tài khoản đăng nhập máy trạm dùng chung."
+    "Quality permissions can only be granted to a personal account, not a shared workstation login.": "Quyền hạn chất lượng chỉ có thể cấp cho tài khoản cá nhân, không cấp cho tài khoản đăng nhập máy trạm dùng chung.",
+    "Commercial shipyard": "Nhà máy đóng tàu thương mại",
+    "Shipbuilding — steel hull construction": "Đóng tàu — chế tạo thân tàu thép",
+    "Steel hulls built block by block for a series of coastal cargo ships and a harbour tug. Plate is primed and CNC-cut, welded into panels and web frames, assembled into blocks, NDT-tested and coated, then erected on the building berth. Heat-traceable steel and a four-level BOM from ring section to cut part.": "Thân tàu thép được đóng theo phương pháp phân đoạn cho loạt tàu hàng ven biển và một tàu lai dắt cảng. Thép tấm được sơn lót và cắt CNC, hàn thành panel và khung sườn khỏe, lắp ráp thành phân đoạn, kiểm tra NDT và sơn phủ, sau đó lắp dựng trên triền đà. Thép truy xuất theo số mẻ nấu và BOM bốn cấp từ tổng đoạn vòng đến chi tiết cắt."
 }

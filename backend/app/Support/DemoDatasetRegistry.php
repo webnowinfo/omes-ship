@@ -7,6 +7,7 @@ use Database\Seeders\MachineShopDemoSeeder;
 use Database\Seeders\PanelFurnitureDemoSeeder;
 use Database\Seeders\PrintShopDemoSeeder;
 use Database\Seeders\ShiftMonitorDemoSeeder;
+use Database\Seeders\ShipyardDemoSeeder;
 
 /**
  * The example companies an admin can load from Settings → Data.
@@ -60,6 +61,15 @@ class DemoDatasetRegistry
             'industry' => 'Manufacturing — apparel decoration',
             'seeders' => [
                 PrintShopDemoSeeder::class,
+                ShiftMonitorDemoSeeder::class,
+            ],
+        ],
+        'shipyard' => [
+            'label' => 'Commercial shipyard',
+            'description' => 'Steel hulls built block by block for a series of coastal cargo ships and a harbour tug. Plate is primed and CNC-cut, welded into panels and web frames, assembled into blocks, NDT-tested and coated, then erected on the building berth. Heat-traceable steel and a four-level BOM from ring section to cut part.',
+            'industry' => 'Shipbuilding — steel hull construction',
+            'seeders' => [
+                ShipyardDemoSeeder::class,
                 ShiftMonitorDemoSeeder::class,
             ],
         ],

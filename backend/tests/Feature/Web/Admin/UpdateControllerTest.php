@@ -32,6 +32,62 @@ class UpdateControllerTest extends TestCase
         $this->operator->assignRole('Operator');
 
         Cache::flush();
+
+        // The tests below exercise the online update flow, which this build ships
+        // switched off (config/version.php). The disabled behaviour has its own
+        // tests further down.
+        config(['version.updates_enabled' => true]);
+    }
+
+    // ── disabled (the default in this build) ────────────────────────────────
+
+    public function test_updates_are_disabled_by_default(): void
+    {
+        // Read the shipped config file, not the runtime value setUp() overrode.
+        $shipped = require config_path('version.php');
+
+        $this->assertFalse($shipped['updates_enabled']);
+    }
+
+    public function test_check_makes_no_request_when_updates_disabled(): void
+    {
+        config(['version.updates_enabled' => false]);
+        Http::fake();
+
+        $response = $this->actingAs($this->admin)->getJson('/admin/update/check');
+
+        $response->assertOk();
+        $response->assertJson(['available' => false, 'disabled' => true]);
+        Http::assertNothingSent();
+    }
+
+    public function test_apply_is_refused_when_updates_disabled(): void
+    {
+        config(['version.updates_enabled' => false]);
+        Bus::fake();
+
+        // Even with a cached remote release, nothing may be dispatched.
+        Cache::put(UpdateApplier::CHECK_CACHE_KEY, [
+            'version' => 'v9.0.0',
+            'zip_url' => 'https://example.com/openmes-v9.0.0.zip',
+        ], 60);
+
+        $response = $this->actingAs($this->admin)
+            ->from('/admin/dashboard')
+            ->post('/admin/update/apply');
+
+        $response->assertRedirect('/admin/dashboard');
+        $this->assertStringContainsString('disabled', session('error') ?? '');
+        Bus::assertNotDispatched(ApplyUpdateJob::class);
+        $this->assertNull(Cache::get(UpdateApplier::STATUS_CACHE_KEY));
+    }
+
+    public function test_disabled_update_routes_still_require_admin_role(): void
+    {
+        config(['version.updates_enabled' => false]);
+
+        $this->actingAs($this->operator)->get('/admin/update/check')->assertStatus(403);
+        $this->actingAs($this->operator)->post('/admin/update/apply')->assertStatus(403);
     }
 
     // ── check() ──────────────────────────────────────────────────────────────

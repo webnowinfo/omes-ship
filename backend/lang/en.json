@@ -7495,5 +7495,9 @@
     "No integration keys yet.": "No integration keys yet.",
     "Delete key ':name'? Its webhooks will be deactivated.": "Delete key ':name'? Its webhooks will be deactivated.",
     "Register, change and remove webhooks that send OpenMES events to the integration.": "Register, change and remove webhooks that send OpenMES events to the integration.",
-    "Change request applied. The work order is cancelled.": "Change request applied. The work order is cancelled."
+    "Change request applied. The work order is cancelled.": "Change request applied. The work order is cancelled.",
+    "Online updates are disabled on this installation.": "Online updates are disabled on this installation.",
+    "Commercial shipyard": "Commercial shipyard",
+    "Shipbuilding — steel hull construction": "Shipbuilding — steel hull construction",
+    "Steel hulls built block by block for a series of coastal cargo ships and a harbour tug. Plate is primed and CNC-cut, welded into panels and web frames, assembled into blocks, NDT-tested and coated, then erected on the building berth. Heat-traceable steel and a four-level BOM from ring section to cut part.": "Steel hulls built block by block for a series of coastal cargo ships and a harbour tug. Plate is primed and CNC-cut, welded into panels and web frames, assembled into blocks, NDT-tested and coated, then erected on the building berth. Heat-traceable steel and a four-level BOM from ring section to cut part."
 }
