@@ -342,6 +342,14 @@ All admin pages under `/admin/shipbuilding/...`, gated by a new `TabRegistry` ta
 
 **Built in Phase 1a:** vessel types, vessels (server-paginated register with IMO check-digit validation; delete refused while projects reference the vessel), projects (server-paginated list, `?vessel=` deep link) and the project page with its milestones (slip in days against actual, else forecast; payment shares capped at 100 % per project; "Add standard milestones" creates the six newbuild milestones). The Gantt, work packages, facilities and progress tabs follow in Phases 1b–1d. `Project::milestones()` is deliberately unordered — PostgreSQL rejects an `ORDER BY` next to the aggregates run over it — and lists order it where they load it.
 
+**Built in Phase 1b:**
+
+- `WorkPackageService` creates the package and its work order together (`WorkOrderService::createWorkOrder`, quantity 1, the routing chosen as product type). Planned dates are whole days: the work order runs from the start of the first day to the end of the last, so a one-day package still ends after it starts. Line and routing are fixed once the order has started. Deleting is refused once work has started (cancel the work order instead); otherwise the package, its work order and its links are soft-deleted.
+- Progress: `manual` stores the typed value, `quantity` derives done ÷ planned (capped at 100 %), `steps` and `milestone` wait for Phase 1d.
+- `CriticalPathService`: durations from the planned dates; a package with no predecessors is anchored on its own planned start, every other one as early as its FS/SS/FF/SF links and lags allow; backward pass from the latest early finish; float = LS − ES, critical at zero. `conflict_days` flags a planned start that its own links contradict. Packages without dates are listed as `unscheduled`; a loop (only possible through data edited outside the app) is reported, not computed.
+- Pages: project tabs (Overview, Work packages, Gantt) in `components/shipbuilding/ProjectHeader.jsx`; the package list is server-paginated with float, booked hours (from `employee_activities`) and a critical filter; the package page shows the critical-path dates and both sides of its links. The Gantt is drawn with positioned elements and an SVG overlay for the arrows — no chart dependency.
+- Job card: a `display.operator.work_order.sections` listener renders a card (project, vessel, stage, discipline, booked of budgeted hours, "over budget") on the operator's work order screen when that order is a work package.
+
 ### 3.5 Imports
 
 Register importers through the existing `import.entities` filter (`AbstractEntityImporter`), so they appear under **Admin → Import** with mapping profiles and sample files — only while the Shipbuilding module is on:

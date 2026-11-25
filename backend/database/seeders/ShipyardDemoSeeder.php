@@ -36,6 +36,8 @@ use App\Shipbuilding\Models\Vessel;
 use App\Shipbuilding\Models\VesselType;
 use App\Shipbuilding\Models\WorkerProfile;
 use App\Shipbuilding\Models\WorkerQualification;
+use App\Shipbuilding\Models\WorkPackage;
+use App\Shipbuilding\Models\WpDependency;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -102,6 +104,83 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedOeeRecords($lines);
         $this->seedWorkforce();
         $this->seedProjects();
+        $this->seedWorkPackages();
+    }
+
+    // ── Work packages (Shipbuilding Phase 1b) ────────────────────────────────
+
+    /**
+     * The demo's hull work orders ("NB-118 — …") become work packages of their
+     * projects, staged by the shop they run in, and every hull's fabrication,
+     * assembly and painting feeds its erection — so the Gantt has a critical
+     * path to show. NB-118's ring sections erect in order, R3 before R4.
+     */
+    private function seedWorkPackages(): void
+    {
+        $projects = Project::whereIn('code', ['NB-118', 'NB-119', 'NB-121', 'NB-122'])->pluck('id', 'code');
+
+        // line code => [stage, discipline, budget hours]
+        $byLine = [
+            'PRETREAT' => ['fabrication', 'hull', 120],
+            'NCCUT' => ['fabrication', 'hull', 260],
+            'PANEL' => ['sub_assembly', 'hull', 640],
+            'SUBASM' => ['sub_assembly', 'hull', 520],
+            'BLOCK' => ['block_assembly', 'hull', 1450],
+            'PIPE' => ['pre_outfitting', 'piping', 380],
+            'COATING' => ['painting', 'painting', 420],
+            'BERTH' => ['erection', 'hull', 900],
+        ];
+
+        $orders = WorkOrder::with('line:id,code')
+            ->where('order_no', 'like', 'WO-SY-%')
+            ->where(function ($q) use ($projects) {
+                foreach ($projects->keys() as $code) {
+                    $q->orWhere('description', 'like', "{$code} %");
+                }
+            })
+            ->get();
+
+        $packages = collect();
+        foreach ($orders as $order) {
+            $code = strtok((string) $order->description, ' ');
+            [$stage, $discipline, $hours] = $byLine[$order->line?->code] ?? ['other', 'hull', 300];
+
+            $packages->push(WorkPackage::updateOrCreate(['work_order_id' => $order->id], [
+                'project_id' => $projects[$code],
+                'stage' => $stage,
+                'discipline' => $discipline,
+                'budget_hours' => $hours,
+                'progress_method' => 'manual',
+                'progress_pct' => match ($order->status) {
+                    WorkOrder::STATUS_DONE => 100,
+                    WorkOrder::STATUS_IN_PROGRESS, WorkOrder::STATUS_BLOCKED => 45,
+                    default => 0,
+                },
+            ]));
+        }
+
+        foreach ($packages->groupBy('project_id') as $projectPackages) {
+            $erections = $projectPackages->where('stage', 'erection')->sortBy(fn ($p) => $p->workOrder?->planned_start_at)->values();
+            if ($erections->isEmpty()) {
+                continue;
+            }
+
+            // Everything else on the hull must be finished before the first erection.
+            foreach ($projectPackages->where('stage', '!=', 'erection') as $package) {
+                WpDependency::firstOrCreate(
+                    ['predecessor_id' => $package->id, 'successor_id' => $erections->first()->id],
+                    ['type' => 'FS', 'lag_days' => 0],
+                );
+            }
+            // Ring sections erect one after another.
+            foreach ($erections->sliding(2) as $pair) {
+                [$before, $after] = $pair->values()->all();
+                WpDependency::firstOrCreate(
+                    ['predecessor_id' => $before->id, 'successor_id' => $after->id],
+                    ['type' => 'FS', 'lag_days' => 2],
+                );
+            }
+        }
     }
 
     // ── Vessels, projects and milestones (Shipbuilding Phase 1a) ─────────────

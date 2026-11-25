@@ -41,10 +41,15 @@ class Project extends Model
         ];
     }
 
-    /** Milestones go with their project into the trash and back. */
+    /** Milestones and work packages go with their project into the trash and back. */
     public function softDeleteCascades(): array
     {
-        return [[Milestone::class, 'project_id']];
+        return [[Milestone::class, 'project_id'], [WorkPackage::class, 'project_id']];
+    }
+
+    public function workPackages(): HasMany
+    {
+        return $this->hasMany(WorkPackage::class);
     }
 
     public function vessel(): BelongsTo

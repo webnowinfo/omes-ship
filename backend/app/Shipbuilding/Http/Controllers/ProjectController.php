@@ -71,13 +71,7 @@ class ProjectController extends Controller
         ]);
 
         return Inertia::render('shipbuilding/projects/Show', [
-            'project' => [
-                ...$this->present($project),
-                'vessel' => $project->vessel?->displayName(),
-                'vessel_type' => $project->vessel?->type?->name,
-                'customer_name' => $project->customer?->name,
-                'project_manager_name' => $project->projectManager?->name,
-            ],
+            'project' => self::header($project),
             'milestones' => $project->milestones->map(fn (Milestone $m) => [
                 ...$m->only(['id', 'type', 'name', 'is_contractual', 'payment_pct', 'sort_order']),
                 'planned_date' => $m->planned_date?->toDateString(),
@@ -89,6 +83,25 @@ class ProjectController extends Controller
             'milestoneTypes' => Milestone::TYPES,
             ...$this->formOptions(),
         ]);
+    }
+
+    /**
+     * What the project header shows on every project tab (overview, work
+     * packages, Gantt), so the three pages agree.
+     *
+     * @return array<string, mixed>
+     */
+    public static function header(Project $project): array
+    {
+        $project->loadMissing(['vessel.type', 'customer', 'projectManager']);
+
+        return [
+            ...(new self)->present($project),
+            'vessel' => $project->vessel?->displayName(),
+            'vessel_type' => $project->vessel?->type?->name,
+            'customer_name' => $project->customer?->name,
+            'project_manager_name' => $project->projectManager?->name,
+        ];
     }
 
     public function store(ProjectRequest $request): RedirectResponse

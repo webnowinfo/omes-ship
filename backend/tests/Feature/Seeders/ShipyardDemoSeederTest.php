@@ -188,6 +188,26 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertFalse(Project::where('code', 'RP-2026-031')->first()->vessel->built_by_us);
     }
 
+    public function test_the_hull_work_orders_are_planned_work_packages(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+
+        $project = Project::where('code', 'NB-118')->first();
+        $packages = \App\Shipbuilding\Models\WorkPackage::where('project_id', $project->id)->get();
+        $this->assertGreaterThan(3, $packages->count());
+
+        // Every erection waits for something; the two ring sections erect in order.
+        $erections = $packages->where('stage', 'erection');
+        $this->assertGreaterThanOrEqual(2, $erections->count());
+        foreach ($erections as $erection) {
+            $this->assertTrue($erection->predecessorLinks()->exists(), "Erection package {$erection->id} has no predecessor.");
+        }
+
+        $analysis = app(\App\Shipbuilding\Services\CriticalPathService::class)->analyse($project);
+        $this->assertFalse($analysis['cyclic']);
+        $this->assertNotEmpty(collect($analysis['packages'])->where('critical', true));
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);
@@ -214,6 +234,8 @@ class ShipyardDemoSeederTest extends TestCase
             'vessels' => DB::table('sb_vessels')->count(),
             'projects' => Project::count(),
             'milestones' => DB::table('sb_milestones')->count(),
+            'work_packages' => DB::table('sb_work_packages')->count(),
+            'dependencies' => DB::table('sb_wp_dependencies')->count(),
         ];
     }
 }

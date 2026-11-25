@@ -17,6 +17,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Work packages, dependencies, critical path and Gantt (Shipbuilding Phase 1b).**
+  A project is broken into **work packages** (stage, discipline, shop, budget hours,
+  steel weight, subcontractor, progress), each executed as an ordinary work order, so
+  operator screens, labour booking and issues work as before. Packages are linked
+  finish-to-start, start-to-start, finish-to-finish or start-to-finish with a lag;
+  self-links, duplicates, cross-project links and loops are refused. The **critical
+  path** gives each package its earliest and latest dates and its float, and flags a
+  package planned to start before its predecessors allow. The project now has tabs —
+  Overview, Work packages, Gantt — and the **Gantt chart** shows packages, links,
+  milestones and today's line at day, week or month scale. On the operator's work
+  order screen, a work package shows its project, vessel, stage and booked against
+  budgeted hours. The shipyard example company's hull orders are planned work packages.
 - **Vessels, projects and milestones (Shipbuilding Phase 1a).** A **vessel register**
   (hull and IMO number with check-digit validation, type, owner, class, flag, main
   dimensions and tonnages), **vessel types**, and **projects** — newbuild, repair or

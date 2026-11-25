@@ -19,5 +19,7 @@ final class ShipbuildingModels
         'sb_vessels' => Models\Vessel::class,
         'sb_projects' => Models\Project::class,
         'sb_milestones' => Models\Milestone::class,
+        'sb_work_packages' => Models\WorkPackage::class,
+        'sb_wp_dependencies' => Models\WpDependency::class,
     ];
 }

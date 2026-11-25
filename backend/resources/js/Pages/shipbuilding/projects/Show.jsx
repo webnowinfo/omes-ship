@@ -1,10 +1,11 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Button, Icon, StatusPill } from '@openmes/ui';
+import { Button, Icon } from '@openmes/ui';
 import AppLayout from '../../../layouts/AppLayout';
 import ResourceTable from '../../../components/ResourceTable';
 import ResourceFormDrawer, { useResourceDrawer } from '../../../components/ResourceFormDrawer';
+import ProjectHeader from '../../../components/shipbuilding/ProjectHeader';
 import { __ } from '../../../lib/i18n';
-import { projectFields, projectInitial, STATUS_LABELS, STATUS_PILL, TYPE_LABELS } from './fields';
+import { projectFields, projectInitial, TYPE_LABELS } from './fields';
 
 const MILESTONE_LABELS = {
     contract: 'Contract signing',
@@ -97,19 +98,17 @@ export default function ProjectShow() {
         <>
             <Head title={project.code} />
 
-            <div className="bg-om-card border border-om-line rounded-om p-5 mb-4">
-                <div className="flex items-start justify-between gap-4 mb-4">
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-om-ink">{project.code}</h1>
-                            <StatusPill status={STATUS_PILL[project.status]} pulse={false} label={__(STATUS_LABELS[project.status] ?? project.status)} />
-                        </div>
-                        <p className="text-om-muted text-[13.5px]">{project.name}</p>
-                    </div>
+            <ProjectHeader
+                project={project}
+                active="overview"
+                actions={(
                     <Button variant="secondary" leftIcon={<Icon name="square-pen" size={14} />} onClick={() => projectDrawer.edit(project)}>
                         {__('Edit project')}
                     </Button>
-                </div>
+                )}
+            />
+
+            <div className="bg-om-card border border-om-line rounded-om p-5 mb-4">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <Fact label={__('Type')}>{__(TYPE_LABELS[project.type] ?? project.type)}</Fact>
                     <Fact label={__('Vessel')}>{project.vessel}{project.vessel_type ? ` · ${project.vessel_type}` : ''}</Fact>

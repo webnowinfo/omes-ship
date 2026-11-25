@@ -9,6 +9,7 @@ use App\Shipbuilding\Http\Controllers\VesselController;
 use App\Shipbuilding\Http\Controllers\VesselTypeController;
 use App\Shipbuilding\Http\Controllers\WorkerQualificationController;
 use App\Shipbuilding\Http\Controllers\WorkforceController;
+use App\Shipbuilding\Http\Controllers\WorkPackageController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -48,3 +49,14 @@ Route::get('projects/rows', [ProjectController::class, 'rows'])->name('projects.
 Route::resource('projects', ProjectController::class)->only(['index', 'show', 'store', 'update', 'destroy']);
 Route::post('projects/{project}/milestones/standard', [MilestoneController::class, 'addStandard'])->name('projects.milestones.standard');
 Route::resource('projects.milestones', MilestoneController::class)->only(['store', 'update', 'destroy']);
+
+// Phase 1b — work packages, dependencies, critical path and Gantt.
+Route::get('projects/{project}/work-packages', [WorkPackageController::class, 'index'])->name('projects.work-packages.index');
+Route::get('projects/{project}/work-packages/rows', [WorkPackageController::class, 'rows'])->name('projects.work-packages.rows');
+Route::post('projects/{project}/work-packages', [WorkPackageController::class, 'store'])->name('projects.work-packages.store');
+Route::get('projects/{project}/gantt', [WorkPackageController::class, 'gantt'])->name('projects.gantt');
+Route::get('work-packages/{work_package}', [WorkPackageController::class, 'show'])->name('work-packages.show');
+Route::put('work-packages/{work_package}', [WorkPackageController::class, 'update'])->name('work-packages.update');
+Route::delete('work-packages/{work_package}', [WorkPackageController::class, 'destroy'])->name('work-packages.destroy');
+Route::post('work-packages/{work_package}/dependencies', [WorkPackageController::class, 'link'])->name('work-packages.dependencies.store');
+Route::delete('work-packages/{work_package}/dependencies/{dependency}', [WorkPackageController::class, 'unlink'])->name('work-packages.dependencies.destroy');

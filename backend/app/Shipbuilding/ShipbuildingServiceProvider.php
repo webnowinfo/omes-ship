@@ -54,6 +54,16 @@ class ShipbuildingServiceProvider extends ServiceProvider
         // soft-delete aware validation like any core model.
         $filters->addFilter('softdeletes.models', fn (array $models) => $models + ShipbuildingModels::SOFT_DELETES);
 
+        // The operator's job card: when the order being worked on is a work
+        // package, say which project and stage it belongs to and how its hours
+        // stand. Plain card data — no frontend component needed.
+        $this->app->make(\App\Extension\HookRegistry::class)->listen(
+            'display.operator.work_order.sections',
+            fn (array $context) => ModuleRegistry::isModuleEnabled(self::TAB)
+                ? Services\JobCard::forWorkOrder((int) ($context['workOrderId'] ?? 0))
+                : null,
+        );
+
         if (! $this->app->routesAreCached()) {
             Route::middleware(['web', 'auth', 'tab.access'])
                 ->prefix('admin/shipbuilding')
