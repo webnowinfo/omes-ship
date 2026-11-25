@@ -183,6 +183,53 @@ php artisan reverb:start --host=127.0.0.1 --port=8080
 
 Keep it running (see [Background processes](#background-processes)).
 
+#### Running Reverb on a local development machine
+
+Local stacks often already use port 8080 for something else (on Windows, Laragon's
+default site does), so run Reverb on **8090** instead. Three places must agree on
+that port:
+
+1. **`backend/.env`**: Laravel publishes updates to this address:
+
+   ```dotenv
+   REVERB_HOST=127.0.0.1
+   REVERB_PORT=8090
+   REVERB_SERVER_HOST=127.0.0.1
+   REVERB_SERVER_PORT=8090
+   REVERB_SCHEME=http
+   ```
+
+   Then run `php artisan config:clear`.
+
+2. **Web server**: proxy `/app/` to `http://127.0.0.1:8090` instead of 8080 (see
+   step 5). The browser still connects to the site's own host and port; only the
+   proxy target changes.
+
+3. **Start Reverb** in a terminal from `backend/` and leave the window open:
+
+   ```bash
+   php artisan reverb:start --host=127.0.0.1 --port=8090 --debug
+   ```
+
+   `--debug` prints every connection and message, which is useful while
+   developing. Leave it off for normal use. Stop Reverb with `Ctrl+C`.
+
+On Windows, if `php` is not on the `PATH`, call it by its full path, e.g.
+`C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe artisan reverb:start --host=127.0.0.1 --port=8090`.
+
+Check that it is up:
+
+```bash
+# Linux/macOS
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8090    # any response, e.g. 404, means it is listening
+# Windows PowerShell
+Test-NetConnection 127.0.0.1 -Port 8090                            # TcpTestSucceeded : True
+```
+
+If Reverb is not running, the app still works but screens do not update live, and
+`storage/logs/laravel.log` fills with `Pusher error: cURL error 7: Failed to
+connect to 127.0.0.1 port 8090`.
+
 ### 7. Run the setup wizard
 
 Open the site in a browser (e.g. `http://openmes.example.com`). The setup wizard
@@ -266,7 +313,7 @@ Then restart Reverb and any queue workers so they load the new code.
 | `npm run build` fails with an engine or syntax error | Node.js is too old. Use 20.19+ or 22.12+ (`node -v`). |
 | `composer install` says your PHP version does not satisfy a requirement | Use PHP 8.3 or 8.4 (`php -v`). The CLI and the web server may use different PHP builds — check both. |
 | SQL errors mentioning `ilike` or `::text` | The app is connected to MySQL/MariaDB. Use PostgreSQL. |
-| Pages work but nothing updates live | Reverb is not running, `REVERB_HOST` is not `127.0.0.1`, or the web server does not proxy `/app/` to port 8080. Check the browser console for WebSocket errors. Run `php artisan config:clear` after editing `.env`. |
+| Pages work but nothing updates live | Reverb is not running, `REVERB_HOST` is not `127.0.0.1`, or the web server does not proxy `/app/` to Reverb's port (8080, or 8090 locally; see [Running Reverb on a local development machine](#running-reverb-on-a-local-development-machine)). Check the browser console for WebSocket errors. Run `php artisan config:clear` after editing `.env`. |
 | HTTP 500 right after install, or "Permission denied" in logs | The web server cannot write to `backend/storage` or `backend/bootstrap/cache`. |
 | Scheduled data (e.g. OEE) never appears | The scheduler is not running — see [Background processes](#background-processes). |
 

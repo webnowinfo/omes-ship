@@ -23,6 +23,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   they name. Covered by the generic demo-dataset tests and its own
   `ShipyardDemoSeederTest`.
 
+### Fixed
+
+- **Loading an example company no longer hangs when Reverb is down.** Every row the
+  seeders wrote sent its own live update synchronously, and with the WebSocket
+  server unreachable each one waited for a connection timeout, so onboarding and
+  *Settings → Data* sat on the loading screen until the web server gave up. The
+  seeders now run on the `null` broadcast connection; the page reloads afterwards
+  anyway.
+
 ### Changed
 
 - **Runs on a network with no internet access.** Nothing the application serves or

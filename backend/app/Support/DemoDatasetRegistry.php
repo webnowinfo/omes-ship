@@ -8,6 +8,7 @@ use Database\Seeders\PanelFurnitureDemoSeeder;
 use Database\Seeders\PrintShopDemoSeeder;
 use Database\Seeders\ShiftMonitorDemoSeeder;
 use Database\Seeders\ShipyardDemoSeeder;
+use Illuminate\Support\Facades\Artisan;
 
 /**
  * The example companies an admin can load from Settings → Data.
@@ -111,6 +112,33 @@ class DemoDatasetRegistry
     public static function seedersFor(string $key): array
     {
         return self::all()[$key]['seeders'] ?? [];
+    }
+
+    /**
+     * Run a dataset's seeders, with live broadcasting switched off meanwhile.
+     *
+     * Every row a seeder writes would otherwise send its own live delta
+     * (collections, shift monitor, operator lines), synchronously and in the
+     * request. That is thousands of broadcasts nobody needs — the page reloads
+     * once loading finishes. Worse, when Reverb is not running each attempt
+     * waits ~2 s for a connection timeout before giving up, so loading an
+     * example company outlived the web server's timeout and the page hung.
+     *
+     * The `null` connection swallows them all; the previous connection is
+     * restored even when a seeder throws.
+     */
+    public static function install(string $key): void
+    {
+        $connection = config('broadcasting.default');
+        config(['broadcasting.default' => 'null']);
+
+        try {
+            foreach (self::seedersFor($key) as $seeder) {
+                Artisan::call('db:seed', ['--class' => $seeder, '--force' => true]);
+            }
+        } finally {
+            config(['broadcasting.default' => $connection]);
+        }
     }
 
     public static function labelFor(string $key): ?string
