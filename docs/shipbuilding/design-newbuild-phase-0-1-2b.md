@@ -132,6 +132,7 @@ Follow-up, not in 0c: an expiry alert on the admin dashboard. Until then the sta
 - `App\Shipbuilding\ShipbuildingServiceProvider` (registered in `bootstrap/providers.php`) loads `database/migrations/shipbuilding/`, `routes/shipbuilding.php`, and registers the `shipbuilding` tab in `TabRegistry` and the admin menu group **Shipbuilding**.
 - `/admin/shipbuilding` landing page: links to every shipbuilding page the user's tabs allow.
 - Menu: a **Shipbuilding** group in `resources/js/layouts/adminNav.js` (tab-gated), the one core frontend file the area touches.
+- **Optional module, off by default.** `shipbuilding` is also registered as an optional module (`modules.optional` filter) with `'default' => false`, a flag `ModuleRegistry` gained for industry-specific areas: with no saved selection every core module stays on, but Shipbuilding stays off. While it is off the menu group is hidden and every `/admin/shipbuilding` route answers 404. It is switched on in **Settings → Modules**, or by installing the **Commercial shipyard** example company (`modules` key in `DemoDatasetRegistry`); installing another example company switches it off again. An upgrade migration keeps it on for installations that had already loaded the shipyard.
 - Permissions: Admin gets `tab:shipbuilding` (seeder, plus an upgrade migration for existing databases); supervisors get it like any other admin tab, granted in **Settings → Access**; operators never see the admin area (job card extensions only).
 
 ### 2.5 Fork policy

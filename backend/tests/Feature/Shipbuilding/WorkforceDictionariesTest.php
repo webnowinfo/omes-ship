@@ -7,6 +7,8 @@ use App\Shipbuilding\Models\QualificationType;
 use App\Shipbuilding\Models\Trade;
 use App\Shipbuilding\Models\WorkerProfile;
 use App\Shipbuilding\Models\WorkerQualification;
+use App\Shipbuilding\ShipbuildingServiceProvider;
+use App\Support\ModuleRegistry;
 use App\Support\SoftDeleteRegistry;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,6 +26,7 @@ class WorkforceDictionariesTest extends TestCase
     {
         parent::setUp();
         $this->seed(RolesAndPermissionsSeeder::class);
+        ModuleRegistry::toggle([ShipbuildingServiceProvider::TAB]);
         $this->admin = User::factory()->create();
         $this->admin->assignRole('Admin');
     }

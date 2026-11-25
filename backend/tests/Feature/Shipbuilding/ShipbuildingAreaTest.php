@@ -4,6 +4,7 @@ namespace Tests\Feature\Shipbuilding;
 
 use App\Models\User;
 use App\Shipbuilding\ShipbuildingServiceProvider;
+use App\Support\ModuleRegistry;
 use App\Support\TabRegistry;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,6 +26,7 @@ class ShipbuildingAreaTest extends TestCase
     {
         parent::setUp();
         $this->seed(RolesAndPermissionsSeeder::class);
+        ModuleRegistry::toggle([ShipbuildingServiceProvider::TAB]);
     }
 
     private function userWithRole(string $role): User

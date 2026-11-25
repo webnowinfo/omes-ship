@@ -35,8 +35,12 @@ class ModuleSelectionTest extends TestCase
     public function test_all_modules_enabled_by_default_when_unset(): void
     {
         $this->assertSame([], DB::table('system_settings')->where('key', ModuleRegistry::SETTING_KEY)->get()->all());
-        $this->assertEqualsCanonicalizing(ModuleRegistry::optionalKeys(), ModuleRegistry::enabled());
+        // Every core module is on; only a module declaring `'default' => false`
+        // (the industry-specific Shipbuilding area) waits to be switched on.
+        $this->assertEqualsCanonicalizing(array_keys(ModuleRegistry::OPTIONAL), ModuleRegistry::enabled());
+        $this->assertEqualsCanonicalizing(ModuleRegistry::defaultEnabledKeys(), ModuleRegistry::enabled());
         $this->assertTrue(ModuleRegistry::isTabEnabled('hr'));
+        $this->assertFalse(ModuleRegistry::isTabEnabled('shipbuilding'));
     }
 
     public function test_core_areas_are_always_enabled(): void

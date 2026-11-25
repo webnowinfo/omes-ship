@@ -10,6 +10,8 @@ use App\Shipbuilding\Models\QualificationType;
 use App\Shipbuilding\Models\Trade;
 use App\Shipbuilding\Models\WorkerProfile;
 use App\Shipbuilding\Models\WorkerQualification;
+use App\Shipbuilding\ShipbuildingServiceProvider;
+use App\Support\ModuleRegistry;
 use Carbon\Carbon;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,6 +32,7 @@ class WorkforceAndQualificationsTest extends TestCase
         parent::setUp();
         Carbon::setTestNow('2026-11-25 09:00:00');
         $this->seed(RolesAndPermissionsSeeder::class);
+        ModuleRegistry::toggle([ShipbuildingServiceProvider::TAB]);
         $this->admin = User::factory()->create();
         $this->admin->assignRole('Admin');
     }

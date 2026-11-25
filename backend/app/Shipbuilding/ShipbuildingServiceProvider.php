@@ -31,6 +31,18 @@ class ShipbuildingServiceProvider extends ServiceProvider
             self::TAB => ['label' => 'Shipbuilding', 'prefixes' => ['/admin/shipbuilding']],
         ]);
 
+        // And one optional module with the same key, off by default: a plant that
+        // does not build ships never sees the area. Settings → Modules switches
+        // it on, and so does installing the Commercial shipyard example company.
+        // While it is off the menu group is hidden and every route answers 404.
+        $filters->addFilter('modules.optional', fn (array $modules) => $modules + [
+            self::TAB => [
+                'label' => 'Shipbuilding',
+                'description' => 'Vessel projects, hull construction, steel traceability, welding and quality records, outfitting and commissioning.',
+                'default' => false,
+            ],
+        ]);
+
         // Deletable shipbuilding entities join the Trash page and the
         // soft-delete aware validation like any core model.
         $filters->addFilter('softdeletes.models', fn (array $models) => $models + ShipbuildingModels::SOFT_DELETES);

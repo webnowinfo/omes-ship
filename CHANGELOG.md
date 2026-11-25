@@ -13,7 +13,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   and landing page under `/admin/shipbuilding`, gated by a new `shipbuilding` admin tab
   (granted to Admin; supervisors through *Settings → Access*). The shipyard code lives in
   its own namespace (`App\Shipbuilding`), migrations folder and routes file, wired in by
-  `ShipbuildingServiceProvider`.
+  `ShipbuildingServiceProvider`. Shipbuilding is an optional module that is **off by
+  default**, so other plants never see it: switch it on in *Settings → Modules*, or
+  install the *Commercial shipyard* example company, which switches it on (another
+  example company switches it off again).
 - **Shipyard workforce (Phase 0c).** Under *Shipbuilding*: **Trades** and **Qualification
   types** (welding, NDT, lifting, safety; default validity, warning window, whether a
   certificate scan is required), a **Workforce** list that gives each worker a trade,

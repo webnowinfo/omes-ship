@@ -55,6 +55,8 @@ class ShipyardDemoSeederTest extends TestCase
             Line::orderBy('code')->pluck('code')->all(),
         );
         $this->assertSame('shipyard', json_decode(DB::table('system_settings')->where('key', 'sample_data_loaded')->value('value'), true));
+        // The company needs the Shipbuilding area, which is otherwise off.
+        $this->assertTrue(\App\Support\ModuleRegistry::isModuleEnabled('shipbuilding'));
     }
 
     public function test_the_bom_runs_four_manufactured_levels_from_ring_section_to_plate(): void

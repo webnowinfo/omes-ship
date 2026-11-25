@@ -73,6 +73,8 @@ class DemoDatasetRegistry
                 ShipyardDemoSeeder::class,
                 ShiftMonitorDemoSeeder::class,
             ],
+            // Optional modules this company needs (see install()).
+            'modules' => ['shipbuilding'],
         ],
     ];
 
@@ -139,6 +141,26 @@ class DemoDatasetRegistry
         } finally {
             config(['broadcasting.default' => $connection]);
         }
+
+        self::syncModules($key);
+    }
+
+    /**
+     * Switch on the optional modules this company declares (`modules`), and off
+     * those that only other example companies declare — so replacing the
+     * shipyard with the bakery takes the Shipbuilding area away again. Modules
+     * no example company names are left exactly as the admin set them.
+     */
+    public static function syncModules(string $key): void
+    {
+        $own = self::all()[$key]['modules'] ?? [];
+        $declaredByAny = collect(self::all())->pluck('modules')->flatten()->filter()->unique()->all();
+
+        if ($own === [] && $declaredByAny === []) {
+            return;
+        }
+
+        ModuleRegistry::toggle($own, array_diff($declaredByAny, $own));
     }
 
     public static function labelFor(string $key): ?string

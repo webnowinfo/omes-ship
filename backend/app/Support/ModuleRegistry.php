@@ -13,7 +13,10 @@ use Illuminate\Support\Facades\DB;
  *
  * The enabled set is persisted system-wide in `system_settings.enabled_modules`
  * (a JSON array of keys). When the key is absent every module is treated as
- * enabled, so existing installations and fresh databases are unaffected.
+ * enabled, so existing installations and fresh databases are unaffected —
+ * except a module that declares `'default' => false`: an industry-specific
+ * area (Shipbuilding) stays off until an admin, or the example company that
+ * needs it, switches it on.
  *
  * This is distinct from the per-role tab-access matrix (who may see a tab) and
  * from the deprecated plugin ModuleManager (`modules/` packages).
@@ -128,6 +131,37 @@ class ModuleRegistry
     }
 
     /**
+     * The modules on when no selection has been saved: every one except those
+     * declaring `'default' => false`.
+     *
+     * @return array<int, string>
+     */
+    public static function defaultEnabledKeys(): array
+    {
+        return array_keys(array_filter(self::all(), fn (array $module) => ($module['default'] ?? true) !== false));
+    }
+
+    /**
+     * Switch modules on and off, keeping every other module as it is.
+     *
+     * @param  array<int, string>  $on
+     * @param  array<int, string>  $off
+     */
+    public static function toggle(array $on, array $off = []): void
+    {
+        $current = self::enabled();
+        $next = array_values(array_unique(array_merge(array_diff($current, $off), array_intersect($on, self::optionalKeys()))));
+
+        // Nothing changes: leave the setting as it is, so an install that never
+        // saved a selection keeps following the defaults.
+        if (array_diff($next, $current) === [] && array_diff($current, $next) === []) {
+            return;
+        }
+
+        self::save($next);
+    }
+
+    /**
      * Resolve a preset name to its enabled-module set. `custom` (or any unknown
      * name) returns the explicit selection passed in, filtered to valid keys.
      *
@@ -154,16 +188,16 @@ class ModuleRegistry
         try {
             $row = DB::table('system_settings')->where('key', self::SETTING_KEY)->first();
         } catch (\Throwable) {
-            return self::optionalKeys();
+            return self::defaultEnabledKeys();
         }
 
         if (! $row) {
-            return self::optionalKeys();
+            return self::defaultEnabledKeys();
         }
 
         $vals = json_decode($row->value, true);
         if (! is_array($vals)) {
-            return self::optionalKeys();
+            return self::defaultEnabledKeys();
         }
 
         return array_values(array_intersect($vals, self::optionalKeys()));
