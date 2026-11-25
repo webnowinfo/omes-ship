@@ -350,6 +350,13 @@ All admin pages under `/admin/shipbuilding/...`, gated by a new `TabRegistry` ta
 - Pages: project tabs (Overview, Work packages, Gantt) in `components/shipbuilding/ProjectHeader.jsx`; the package list is server-paginated with float, booked hours (from `employee_activities`) and a critical filter; the package page shows the critical-path dates and both sides of its links. The Gantt is drawn with positioned elements and an SVG overlay for the arrows — no chart dependency.
 - Job card: a `display.operator.work_order.sections` listener renders a card (project, vessel, stage, discipline, booked of budgeted hours, "over budget") on the operator's work order screen when that order is a work package.
 
+**Built in Phase 1c:**
+
+- `sb_facilities` and `sb_facility_reservations` as specified, plus `load_t` on a booking (the heaviest lift) until hull units exist in Phase 2B; booking dates are whole days.
+- `FacilityBookingService` holds the rules. Hard (refused): vessel fit for docks, berths, slipways, quays and shiplifts — a limit or dimension not recorded is not checked; load against capacity for cranes, shiplifts and floating docks — a shiplift with no load stated lifts the vessel's lightship; and, for a **confirmed** booking, no overlap with another confirmed booking of a vessel facility and the peak floor area of an assembly hall within its capacity. Tentative bookings may clash; `warnings()` reports clashes and over-capacity among all non-released bookings for the planner.
+- Facility planner: one row per facility, overlapping bookings stacked into lanes, confirmed solid, tentative light, warnings outlined; window of 8–52 weeks with earlier/later/today; `?project=` highlights one project (linked from the project tabs).
+- Deleting a facility is refused while bookings are ahead; projects and facilities take their bookings into the trash.
+
 ### 3.5 Imports
 
 Register importers through the existing `import.entities` filter (`AbstractEntityImporter`), so they appear under **Admin → Import** with mapping profiles and sample files — only while the Shipbuilding module is on:

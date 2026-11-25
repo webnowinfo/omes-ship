@@ -1,5 +1,7 @@
 <?php
 
+use App\Shipbuilding\Http\Controllers\FacilityController;
+use App\Shipbuilding\Http\Controllers\FacilityPlannerController;
 use App\Shipbuilding\Http\Controllers\MilestoneController;
 use App\Shipbuilding\Http\Controllers\ProjectController;
 use App\Shipbuilding\Http\Controllers\QualificationTypeController;
@@ -60,3 +62,11 @@ Route::put('work-packages/{work_package}', [WorkPackageController::class, 'updat
 Route::delete('work-packages/{work_package}', [WorkPackageController::class, 'destroy'])->name('work-packages.destroy');
 Route::post('work-packages/{work_package}/dependencies', [WorkPackageController::class, 'link'])->name('work-packages.dependencies.store');
 Route::delete('work-packages/{work_package}/dependencies/{dependency}', [WorkPackageController::class, 'unlink'])->name('work-packages.dependencies.destroy');
+
+// Phase 1c — facilities, bookings and the facility planner.
+Route::resource('facilities', FacilityController::class)->only(['index', 'store', 'update', 'destroy']);
+Route::post('facilities/{facility}/toggle-active', [FacilityController::class, 'toggleActive'])->name('facilities.toggle-active');
+Route::get('facility-planner', [FacilityPlannerController::class, 'index'])->name('facility-planner.index');
+Route::post('facility-reservations', [FacilityPlannerController::class, 'store'])->name('facility-reservations.store');
+Route::put('facility-reservations/{reservation}', [FacilityPlannerController::class, 'update'])->name('facility-reservations.update');
+Route::delete('facility-reservations/{reservation}', [FacilityPlannerController::class, 'destroy'])->name('facility-reservations.destroy');

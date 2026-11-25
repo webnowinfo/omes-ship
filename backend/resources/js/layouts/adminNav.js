@@ -257,6 +257,8 @@ export const ADMIN_GROUPS = [
             { label: 'Projects', href: '/admin/shipbuilding/projects', match: ['/admin/shipbuilding/projects'], tab: 'shipbuilding', lucide: 'folder-kanban' },
             { label: 'Vessels', href: '/admin/shipbuilding/vessels', match: ['/admin/shipbuilding/vessels'], tab: 'shipbuilding', lucide: 'ship' },
             { label: 'Vessel types', href: '/admin/shipbuilding/vessel-types', match: ['/admin/shipbuilding/vessel-types'], tab: 'shipbuilding', lucide: 'list' },
+            { label: 'Facility planner', href: '/admin/shipbuilding/facility-planner', match: ['/admin/shipbuilding/facility-planner'], tab: 'shipbuilding', lucide: 'calendar-range' },
+            { label: 'Facilities', href: '/admin/shipbuilding/facilities', match: ['/admin/shipbuilding/facilities'], tab: 'shipbuilding', lucide: 'warehouse' },
             { label: 'Workforce', href: '/admin/shipbuilding/workforce', match: ['/admin/shipbuilding/workforce'], tab: 'shipbuilding', lucide: 'hard-hat' },
             { label: 'Qualifications', href: '/admin/shipbuilding/qualifications', match: ['/admin/shipbuilding/qualifications'], tab: 'shipbuilding', lucide: 'badge-check' },
             { label: 'Trades', href: '/admin/shipbuilding/trades', match: ['/admin/shipbuilding/trades'], tab: 'shipbuilding', lucide: 'wrench' },

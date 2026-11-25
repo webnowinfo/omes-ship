@@ -17,6 +17,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Facilities and the facility planner (Shipbuilding Phase 1c).** The yard's docks,
+  building berths, slipways, quays, assembly areas, cranes and shiplifts, with their
+  limits (vessel length, beam and draft, lifting capacity, floor area), and bookings of
+  them by project over whole days. A booking is refused when the vessel does not fit,
+  when a load exceeds a crane's or shiplift's capacity, or — once confirmed — when it
+  overlaps another confirmed booking of a dock or berth or takes an assembly hall past
+  its floor area. Tentative bookings may clash so planners can sketch options; the
+  **facility planner** shows every facility's bookings on a timeline, stacks overlaps,
+  and flags clashes and over-capacity in amber. The shipyard example company books its
+  berths, dock, quay, halls and cranes, including one tentative clash to resolve.
 - **Work packages, dependencies, critical path and Gantt (Shipbuilding Phase 1b).**
   A project is broken into **work packages** (stage, discipline, shop, budget hours,
   steel weight, subcontractor, progress), each executed as an ordinary work order, so

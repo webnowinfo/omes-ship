@@ -21,5 +21,7 @@ final class ShipbuildingModels
         'sb_milestones' => Models\Milestone::class,
         'sb_work_packages' => Models\WorkPackage::class,
         'sb_wp_dependencies' => Models\WpDependency::class,
+        'sb_facilities' => Models\Facility::class,
+        'sb_facility_reservations' => Models\FacilityReservation::class,
     ];
 }

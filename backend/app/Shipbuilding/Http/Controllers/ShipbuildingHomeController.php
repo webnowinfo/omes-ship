@@ -32,6 +32,14 @@ class ShipbuildingHomeController extends Controller
                 ],
             ],
             [
+                'title' => 'Facilities',
+                'description' => 'Docks, berths, quays, assembly areas and cranes, and who has them booked when.',
+                'items' => [
+                    ['label' => 'Facility planner', 'href' => '/admin/shipbuilding/facility-planner', 'icon' => 'calendar-range'],
+                    ['label' => 'Facilities', 'href' => '/admin/shipbuilding/facilities', 'icon' => 'warehouse'],
+                ],
+            ],
+            [
                 'title' => 'Workforce',
                 'description' => 'Trades, subcontractor personnel and the qualifications each worker holds.',
                 'items' => [

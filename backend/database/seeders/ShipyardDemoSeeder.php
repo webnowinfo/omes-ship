@@ -29,6 +29,8 @@ use App\Models\Worker;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderPlacement;
 use App\Models\Workstation;
+use App\Shipbuilding\Models\Facility;
+use App\Shipbuilding\Models\FacilityReservation;
 use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\QualificationType;
 use App\Shipbuilding\Models\Trade;
@@ -105,6 +107,57 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedWorkforce();
         $this->seedProjects();
         $this->seedWorkPackages();
+        $this->seedFacilities();
+    }
+
+    // ── Facilities and bookings (Shipbuilding Phase 1c) ──────────────────────
+
+    /**
+     * The yard's berths, floating dock, outfitting quay, assembly halls and
+     * cranes, booked by the hulls in build. NB-119 is pencilled onto Berth 1
+     * while NB-118 still holds it until launching — a tentative clash the
+     * planner flags, which is exactly what a planner has to resolve.
+     */
+    private function seedFacilities(): void
+    {
+        $facilities = [];
+        foreach ([
+            'BERTH-1' => ['Building berth 1', 'building_berth', ['max_length_m' => 120, 'max_beam_m' => 22]],
+            'BERTH-2' => ['Building berth 2 (small craft)', 'building_berth', ['max_length_m' => 60, 'max_beam_m' => 16]],
+            'DOCK-1' => ['Floating dock 1', 'floating_dock', ['max_length_m' => 110, 'max_beam_m' => 20, 'max_draft_m' => 6.5, 'lift_capacity_t' => 4500]],
+            'QUAY-1' => ['Outfitting quay', 'quay', ['max_length_m' => 180, 'max_beam_m' => 40, 'max_draft_m' => 8]],
+            'HALL-A' => ['Block assembly hall A', 'assembly_area', ['floor_area_m2' => 2400]],
+            'HALL-B' => ['Block assembly hall B', 'assembly_area', ['floor_area_m2' => 1500]],
+            'GC-300' => ['Gantry crane 300 t', 'crane', ['lift_capacity_t' => 300]],
+            'MC-60' => ['Mobile crane 60 t', 'crane', ['lift_capacity_t' => 60]],
+        ] as $code => [$name, $kind, $limits]) {
+            $facilities[$code] = Facility::updateOrCreate(['code' => $code], ['name' => $name, 'kind' => $kind, 'is_active' => true, ...$limits]);
+        }
+
+        $project = Project::pluck('id', 'code');
+        $today = now()->startOfDay();
+        $day = fn (int $offset) => $today->copy()->addDays($offset);
+
+        // [facility, project, from, to, status, purpose, area m², load t]
+        foreach ([
+            ['BERTH-1', 'NB-118', -196, 40, 'confirmed', 'Hull erection until launching', null, null],
+            ['BERTH-1', 'NB-119', 12, 160, 'tentative', 'Hull erection — keel laying forecast', null, null],
+            ['QUAY-1', 'NB-118', 41, 150, 'confirmed', 'Outfitting afloat', null, null],
+            ['BERTH-2', 'NB-121', -88, 60, 'confirmed', 'Tug hull, built as one unit', null, null],
+            ['DOCK-1', 'RP-2026-031', 14, 32, 'confirmed', 'Five-year docking survey', null, null],
+            ['HALL-A', 'NB-119', -150, 30, 'confirmed', 'Double-bottom and side blocks', 1400, null],
+            ['HALL-A', 'NB-118', -60, 20, 'confirmed', 'Bow block B610 on the pin jig', 900, null],
+            ['HALL-B', 'NB-122', 60, 200, 'tentative', 'First blocks after steel cutting', 1200, null],
+            ['GC-300', 'NB-118', -20, 25, 'confirmed', 'Ring sections R3 and R4', null, 220],
+        ] as [$code, $projectCode, $from, $to, $status, $purpose, $area, $load]) {
+            FacilityReservation::updateOrCreate(
+                ['facility_id' => $facilities[$code]->id, 'project_id' => $project[$projectCode], 'purpose' => $purpose],
+                [
+                    'starts_at' => $day($from)->startOfDay(), 'ends_at' => $day($to)->endOfDay(),
+                    'status' => $status, 'area_m2' => $area, 'load_t' => $load,
+                ],
+            );
+        }
     }
 
     // ── Work packages (Shipbuilding Phase 1b) ────────────────────────────────

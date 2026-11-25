@@ -208,6 +208,27 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertNotEmpty(collect($analysis['packages'])->where('critical', true));
     }
 
+    public function test_the_yard_facilities_are_booked_with_one_clash_to_resolve(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+
+        $berth = \App\Shipbuilding\Models\Facility::where('code', 'BERTH-1')->firstOrFail();
+        $bookings = \App\Shipbuilding\Models\FacilityReservation::with('project')->where('facility_id', $berth->id)->get();
+        $warnings = app(\App\Shipbuilding\Services\FacilityBookingService::class)->warnings($berth, $bookings);
+
+        // NB-119 is pencilled onto Berth 1 before NB-118 launches.
+        $this->assertNotEmpty($warnings);
+
+        // Every confirmed demo booking passes the hard rules on its own.
+        $service = app(\App\Shipbuilding\Services\FacilityBookingService::class);
+        foreach (\App\Shipbuilding\Models\FacilityReservation::with(['facility', 'project.vessel'])->where('status', 'confirmed')->get() as $b) {
+            $this->assertSame([], $service->problems(
+                $b->facility, $b->project, $b->starts_at->toDateTimeString(), $b->ends_at->toDateTimeString(),
+                $b->status, $b->area_m2 !== null ? (float) $b->area_m2 : null, $b->load_t !== null ? (float) $b->load_t : null, $b->id,
+            ), "{$b->facility->code} for {$b->project->code} breaks a booking rule.");
+        }
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);
@@ -236,6 +257,8 @@ class ShipyardDemoSeederTest extends TestCase
             'milestones' => DB::table('sb_milestones')->count(),
             'work_packages' => DB::table('sb_work_packages')->count(),
             'dependencies' => DB::table('sb_wp_dependencies')->count(),
+            'facilities' => DB::table('sb_facilities')->count(),
+            'bookings' => DB::table('sb_facility_reservations')->count(),
         ];
     }
 }

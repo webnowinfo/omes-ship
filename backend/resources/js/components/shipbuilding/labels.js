@@ -36,6 +36,19 @@ export const DEPENDENCY_LABELS = {
     SF: 'Start → finish',
 };
 
+export const FACILITY_KIND_LABELS = {
+    dry_dock: 'Dry dock',
+    floating_dock: 'Floating dock',
+    slipway: 'Slipway',
+    building_berth: 'Building berth',
+    quay: 'Quay',
+    assembly_area: 'Assembly area',
+    crane: 'Crane',
+    shiplift: 'Shiplift',
+};
+
+export const BOOKING_STATUS_LABELS = { tentative: 'Tentative', confirmed: 'Confirmed', released: 'Released' };
+
 export const ORDER_STATUS_LABELS = {
     PENDING: 'Pending',
     ACCEPTED: 'Accepted',
