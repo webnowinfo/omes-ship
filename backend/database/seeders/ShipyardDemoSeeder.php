@@ -4,7 +4,9 @@ namespace Database\Seeders;
 
 use App\Enums\RevisionLifecycle;
 use App\Enums\Tier;
+use App\Models\Attachment;
 use App\Models\BomItem;
+use App\Models\Company;
 use App\Models\Customer;
 use App\Models\InspectionPlan;
 use App\Models\Issue;
@@ -23,9 +25,14 @@ use App\Models\ProductType;
 use App\Models\Shift;
 use App\Models\Tool;
 use App\Models\User;
+use App\Models\Worker;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderPlacement;
 use App\Models\Workstation;
+use App\Shipbuilding\Models\QualificationType;
+use App\Shipbuilding\Models\Trade;
+use App\Shipbuilding\Models\WorkerProfile;
+use App\Shipbuilding\Models\WorkerQualification;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -90,6 +97,105 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedMaintenanceSchedulesAndEvents($lines, $workstations, $tools);
         $this->seedInspectionPlans($materials);
         $this->seedOeeRecords($lines);
+        $this->seedWorkforce();
+    }
+
+    // ── Workforce (Shipbuilding Phase 0c) ────────────────────────────────────
+
+    /**
+     * Trades, qualification types, a welding subcontractor and a crew of
+     * workers whose qualifications cover every status — dated relative to
+     * today, so "expiring" and "expired" stay true whenever the demo is loaded.
+     */
+    private function seedWorkforce(): void
+    {
+        $trades = [];
+        foreach ([
+            'WELDER' => 'Welder', 'FITTER' => 'Ship fitter', 'PIPE_FITTER' => 'Pipe fitter',
+            'ELECTRICIAN' => 'Marine electrician', 'PAINTER' => 'Blaster / painter',
+            'RIGGER' => 'Rigger', 'CRANE_OP' => 'Crane operator', 'NDT' => 'NDT technician',
+        ] as $code => $name) {
+            $trades[$code] = Trade::updateOrCreate(['code' => $code], ['name' => $name, 'is_active' => true]);
+        }
+
+        $types = [];
+        foreach ([
+            // code => [name, category, validity months, warning days, scan required]
+            'WELD_9606_135' => ['Welder ISO 9606-1, MAG (135)', 'welding', 24, 45, true],
+            'WELD_9606_136' => ['Welder ISO 9606-1, FCAW (136)', 'welding', 24, 45, true],
+            'NDT_UT2' => ['NDT ISO 9712 UT level 2', 'ndt', 60, 90, true],
+            'NDT_MT2' => ['NDT ISO 9712 MT level 2', 'ndt', 60, 90, true],
+            'RIGGER' => ['Rigger / slinger', 'lifting', 36, 30, false],
+            'CRANE_OP' => ['Overhead and gantry crane operator', 'lifting', 60, 60, true],
+            'CONFINED_SPACE' => ['Confined-space entry', 'safety', 24, 30, false],
+            'FIRE_WATCH' => ['Hot-work fire watch', 'safety', 12, 30, false],
+        ] as $code => [$name, $category, $months, $warn, $scan]) {
+            $types[$code] = QualificationType::updateOrCreate(['code' => $code], [
+                'name' => $name, 'category' => $category, 'default_validity_months' => $months,
+                'warning_days' => $warn, 'requires_document' => $scan, 'is_active' => true,
+            ]);
+        }
+
+        $contractor = Company::updateOrCreate(['code' => 'SUP-BALTWELD'], [
+            'name' => 'Baltic Weld Services Sp. z o.o.', 'type' => Company::TYPE_SUPPLIER, 'is_active' => true,
+        ]);
+
+        $today = now()->startOfDay();
+        // worker code => [name, trade, own staff?, qualifications: [type, expires in days (null = none), scan on file]]
+        $crew = [
+            'SY-W-001' => ['Adam Zieliński', 'WELDER', true, [['WELD_9606_135', 400, true], ['FIRE_WATCH', 200, false]]],
+            'SY-W-002' => ['Marek Pawlak', 'WELDER', true, [['WELD_9606_135', 20, true], ['WELD_9606_136', 500, true]]],
+            'SY-W-003' => ['Tomasz Król', 'WELDER', true, [['WELD_9606_136', -12, true]]],
+            'SY-W-004' => ['Paweł Duda', 'WELDER', false, [['WELD_9606_135', 300, false]]],
+            'SY-W-005' => ['Jan Sikora', 'WELDER', false, [['WELD_9606_135', 600, true], ['CONFINED_SPACE', 15, false]]],
+            'SY-W-006' => ['Anna Wiśniewska', 'NDT', true, [['NDT_UT2', 900, true], ['NDT_MT2', 60, true]]],
+            'SY-W-007' => ['Piotr Mazur', 'FITTER', true, [['CONFINED_SPACE', 250, false]]],
+            'SY-W-008' => ['Krzysztof Nowicki', 'FITTER', true, [['CONFINED_SPACE', -40, false]]],
+            'SY-W-009' => ['Łukasz Baran', 'PIPE_FITTER', true, [['FIRE_WATCH', 120, false]]],
+            'SY-W-010' => ['Robert Kaczmarek', 'ELECTRICIAN', true, [['CONFINED_SPACE', 400, false]]],
+            'SY-W-011' => ['Dariusz Lis', 'RIGGER', true, [['RIGGER', 700, false]]],
+            'SY-W-012' => ['Zbigniew Wójtowicz', 'CRANE_OP', true, [['CRANE_OP', 45, true], ['RIGGER', 500, false]]],
+            'SY-W-013' => ['Grzegorz Pietrzak', 'PAINTER', false, [['CONFINED_SPACE', 300, false]]],
+            'SY-W-014' => ['Ewa Michalska', 'PAINTER', true, []],
+        ];
+
+        $badge = 1000;
+        foreach ($crew as $code => [$name, $trade, $ownStaff, $qualifications]) {
+            $worker = Worker::updateOrCreate(['code' => $code], ['name' => $name, 'is_active' => true]);
+            WorkerProfile::updateOrCreate(['worker_id' => $worker->id], [
+                'trade_id' => $trades[$trade]->id,
+                'contractor_company_id' => $ownStaff ? null : $contractor->id,
+                'badge_no' => 'BY-'.(++$badge),
+            ]);
+
+            foreach ($qualifications as [$type, $expiresInDays, $scanOnFile]) {
+                $months = $types[$type]->default_validity_months;
+                $expires = $expiresInDays === null ? null : $today->copy()->addDays($expiresInDays);
+                $qualification = WorkerQualification::updateOrCreate(
+                    ['worker_id' => $worker->id, 'qualification_type_id' => $types[$type]->id],
+                    [
+                        'certificate_no' => sprintf('%s-%s', $type, substr($code, -3)),
+                        'issued_by' => str_starts_with($type, 'NDT') ? 'UDT-CERT' : (str_starts_with($type, 'WELD') ? 'DNV' : 'Baltic Yard Training Centre'),
+                        'issued_at' => ($expires ?? $today)->copy()->subMonthsNoOverflow($months ?? 12)->toDateString(),
+                        'expires_at' => $expires?->toDateString(),
+                    ],
+                );
+
+                // A demo scan record (no file on disk — the download answers 404),
+                // so "missing document" only shows where it is meant to.
+                if ($scanOnFile && $qualification->certificate_attachment_id === null) {
+                    $attachment = Attachment::create([
+                        'entity_type' => WorkerQualification::ATTACHMENT_ENTITY,
+                        'entity_id' => $qualification->id,
+                        'original_name' => "{$qualification->certificate_no}.pdf",
+                        'storage_path' => "attachments/shipbuilding/certificates/demo/{$qualification->certificate_no}.pdf",
+                        'mime_type' => 'application/pdf',
+                        'file_size' => 0,
+                    ]);
+                    $qualification->forceFill(['certificate_attachment_id' => $attachment->id])->save();
+                }
+            }
+        }
     }
 
     // ── Issue types ──────────────────────────────────────────────────────────

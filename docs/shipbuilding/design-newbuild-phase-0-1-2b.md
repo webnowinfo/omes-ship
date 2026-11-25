@@ -121,9 +121,11 @@ This replaces the earlier plan to add `workers.contractor_company_id` to the cor
 | `expires_at` | date nullable | null = does not expire |
 | `notes` | text nullable | |
 
-Status is derived, never stored: `valid`, `expiring` (within `warning_days`), `expired`, `missing_document`. The certificate scan is an `Attachment` on the qualification. A daily scheduled command lists qualifications that expire within their warning window on the dashboard alerts.
+Status is derived, never stored: `expired` (before today), `missing_document` (type requires a scan, none attached), `expiring` (within the type's `warning_days`), otherwise `valid` — checked in that order. `WorkerQualification::status()` answers it in PHP and `scopeWhereStatus()` in SQL (one date range per type, no driver-specific date arithmetic); a test asserts the two agree on every edge case. The certificate scan is an `Attachment`, referenced from `sb_worker_qualifications.certificate_attachment_id` so "missing document" is a NULL check; uploading a new scan soft-deletes the previous one.
 
-Pages: **Trades** and **Qualification types** (small dictionaries), **Worker qualifications** (server-paginated, filters: trade, type, status, contractor; "expiring in N days" view).
+Pages (**built in Phase 0c**): **Trades** and **Qualification types** (small dictionaries delivered as props), **Workforce** (server-paginated workers with trade, subcontractor, badge and qualification counts per status; profile edited in a drawer), **Qualifications** (server-paginated; filters: worker, trade, type, status, scan on file, dates; certificate upload and download; `?worker=<id>` deep link from the workforce list).
+
+Follow-up, not in 0c: an expiry alert on the admin dashboard. Until then the status filter on **Qualifications** ("Expiring", "Expired") is the review list.
 
 ### 2.4 Shipbuilding module skeleton
 

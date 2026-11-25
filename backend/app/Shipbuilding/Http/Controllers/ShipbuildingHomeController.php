@@ -21,7 +21,18 @@ class ShipbuildingHomeController extends Controller
      */
     public static function sections(): array
     {
-        return [];
+        return [
+            [
+                'title' => 'Workforce',
+                'description' => 'Trades, subcontractor personnel and the qualifications each worker holds.',
+                'items' => [
+                    ['label' => 'Workforce', 'href' => '/admin/shipbuilding/workforce', 'icon' => 'hard-hat'],
+                    ['label' => 'Qualifications', 'href' => '/admin/shipbuilding/qualifications', 'icon' => 'badge-check'],
+                    ['label' => 'Trades', 'href' => '/admin/shipbuilding/trades', 'icon' => 'wrench'],
+                    ['label' => 'Qualification types', 'href' => '/admin/shipbuilding/qualification-types', 'icon' => 'list-checks'],
+                ],
+            ],
+        ];
     }
 
     public function index(): Response

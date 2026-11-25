@@ -11,5 +11,9 @@ namespace App\Shipbuilding;
 final class ShipbuildingModels
 {
     /** @var array<string, class-string> */
-    public const SOFT_DELETES = [];
+    public const SOFT_DELETES = [
+        'sb_trades' => Models\Trade::class,
+        'sb_qualification_types' => Models\QualificationType::class,
+        'sb_worker_qualifications' => Models\WorkerQualification::class,
+    ];
 }

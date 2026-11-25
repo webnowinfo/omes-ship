@@ -37,7 +37,11 @@ use Illuminate\Http\JsonResponse;
  *   bool    {eq} or plain string: true/1/yes or false/0/no
  *
  * Options per column: `column` (default: the key), `search` (default: true for
- * text, false otherwise), `sort` and `filter` (default: true).
+ * text, false otherwise), `sort` and `filter` (default: true), and `apply` — a
+ * `fn (Builder $query, mixed $value)` that replaces the type's filter, for a
+ * value derived in SQL (a status computed from dates, a relation's field).
+ * Its value is the raw filter input, so it must only ever pass it to the
+ * query builder as a bound value.
  */
 final class ServerTableQuery
 {
@@ -45,7 +49,7 @@ final class ServerTableQuery
 
     public const DEFAULT_PER_PAGE = 50;
 
-    /** @var array<string, array{type: string, column: string, search: bool, sort: bool, filter: bool}> */
+    /** @var array<string, array{type: string, column: string, search: bool, sort: bool, filter: bool, apply: ?callable}> */
     private array $columns = [];
 
     /** @var array<int, array{0: string, 1: string}> */
@@ -73,8 +77,23 @@ final class ServerTableQuery
                 'search' => $spec['search'] ?? ($type === 'text'),
                 'sort' => $spec['sort'] ?? true,
                 'filter' => $spec['filter'] ?? true,
+                'apply' => $spec['apply'] ?? null,
             ];
         }
+
+        return $this;
+    }
+
+    /** @var (callable(\Illuminate\Support\Collection): void)|null */
+    private $beforeTransform = null;
+
+    /**
+     * Called once with the page's rows before they are transformed — for
+     * loading what the rows need in one query instead of one per row.
+     */
+    public function beforeTransform(callable $callback): self
+    {
+        $this->beforeTransform = $callback;
 
         return $this;
     }
@@ -107,6 +126,9 @@ final class ServerTableQuery
         $paginator = $this->query->paginate($perPage, ['*'], 'page', $page);
 
         $rows = collect($paginator->items());
+        if ($this->beforeTransform) {
+            ($this->beforeTransform)($rows);
+        }
 
         return response()->json([
             'data' => $transform ? $rows->map($transform)->values() : $rows->values(),
@@ -134,6 +156,12 @@ final class ServerTableQuery
     {
         $column = $this->columns[$key] ?? null;
         if (! $column || ! $column['filter'] || $value === null || $value === '' || $value === []) {
+            return;
+        }
+
+        if ($column['apply']) {
+            ($column['apply'])($this->query, $value);
+
             return;
         }
 

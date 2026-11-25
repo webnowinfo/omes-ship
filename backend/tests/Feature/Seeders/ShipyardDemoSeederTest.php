@@ -10,6 +10,9 @@ use App\Models\MaterialLot;
 use App\Models\ProductType;
 use App\Models\User;
 use App\Models\WorkOrder;
+use App\Shipbuilding\Models\Trade;
+use App\Shipbuilding\Models\WorkerProfile;
+use App\Shipbuilding\Models\WorkerQualification;
 use App\Support\DemoDatasetRegistry;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\ShipyardDemoSeeder;
@@ -147,25 +150,42 @@ class ShipyardDemoSeederTest extends TestCase
         }
     }
 
+    public function test_the_workforce_shows_every_qualification_status(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+
+        $statuses = WorkerQualification::with('type')->get()->map->status()->unique()->sort()->values()->all();
+        $this->assertSame(collect(WorkerQualification::STATUSES)->sort()->values()->all(), $statuses);
+
+        // Every demo worker has a trade; some come from the welding subcontractor.
+        $this->assertSame(0, WorkerProfile::whereNull('trade_id')->count());
+        $this->assertGreaterThan(0, WorkerProfile::whereNotNull('contractor_company_id')->count());
+        $this->assertSame(WorkerProfile::count(), WorkerProfile::whereNotNull('badge_no')->count());
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);
-        $counts = [
-            'orders' => WorkOrder::count(),
-            'bom' => BomItem::count(),
-            'issues' => Issue::count(),
-            'lots' => MaterialLot::count(),
-            'steps' => DB::table('template_steps')->count(),
-        ];
+        $counts = $this->counts();
 
         $this->seed(ShipyardDemoSeeder::class);
 
-        $this->assertSame($counts, [
+        $this->assertSame($counts, $this->counts());
+    }
+
+    /** @return array<string, int> */
+    private function counts(): array
+    {
+        return [
             'orders' => WorkOrder::count(),
             'bom' => BomItem::count(),
             'issues' => Issue::count(),
             'lots' => MaterialLot::count(),
             'steps' => DB::table('template_steps')->count(),
-        ]);
+            'trades' => Trade::count(),
+            'workers' => WorkerProfile::count(),
+            'qualifications' => WorkerQualification::count(),
+            'scans' => DB::table('attachments')->where('entity_type', WorkerQualification::ATTACHMENT_ENTITY)->count(),
+        ];
     }
 }

@@ -254,6 +254,10 @@ export const ADMIN_GROUPS = [
         match: ['/admin/shipbuilding'],
         children: [
             { label: 'Overview', href: '/admin/shipbuilding', match: ['/admin/shipbuilding'], exact: true, tab: 'shipbuilding', lucide: 'layout-grid' },
+            { label: 'Workforce', href: '/admin/shipbuilding/workforce', match: ['/admin/shipbuilding/workforce'], tab: 'shipbuilding', lucide: 'hard-hat' },
+            { label: 'Qualifications', href: '/admin/shipbuilding/qualifications', match: ['/admin/shipbuilding/qualifications'], tab: 'shipbuilding', lucide: 'badge-check' },
+            { label: 'Trades', href: '/admin/shipbuilding/trades', match: ['/admin/shipbuilding/trades'], tab: 'shipbuilding', lucide: 'wrench' },
+            { label: 'Qualification types', href: '/admin/shipbuilding/qualification-types', match: ['/admin/shipbuilding/qualification-types'], tab: 'shipbuilding', lucide: 'list-checks' },
         ],
     },
     {

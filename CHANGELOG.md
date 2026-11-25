@@ -14,6 +14,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   (granted to Admin; supervisors through *Settings → Access*). The shipyard code lives in
   its own namespace (`App\Shipbuilding`), migrations folder and routes file, wired in by
   `ShipbuildingServiceProvider`.
+- **Shipyard workforce (Phase 0c).** Under *Shipbuilding*: **Trades** and **Qualification
+  types** (welding, NDT, lifting, safety; default validity, warning window, whether a
+  certificate scan is required), a **Workforce** list that gives each worker a trade,
+  subcontractor and badge number and summarises their qualifications, and a
+  **Qualifications** register with certificate number, issuer, issue and expiry dates
+  and the certificate scan. A qualification's status — valid, expiring, expired, missing
+  document — is derived from its dates and the type, and the list filters by it. Expiry
+  defaults from the type's validity when left blank.
 - **Server-side lists.** `ResourceTable` accepts an `endpoint` instead of a synced
   `shape`, for tables too large to load whole: the browser holds one page, and search,
   sort and column filters run in SQL through `ServerTableQuery` with a per-endpoint
