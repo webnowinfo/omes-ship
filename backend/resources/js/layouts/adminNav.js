@@ -260,6 +260,7 @@ export const ADMIN_GROUPS = [
             { label: 'Facility planner', href: '/admin/shipbuilding/facility-planner', match: ['/admin/shipbuilding/facility-planner'], tab: 'shipbuilding', lucide: 'calendar-range' },
             { label: 'Facilities', href: '/admin/shipbuilding/facilities', match: ['/admin/shipbuilding/facilities'], tab: 'shipbuilding', lucide: 'warehouse' },
             { label: 'Workforce', href: '/admin/shipbuilding/workforce', match: ['/admin/shipbuilding/workforce'], tab: 'shipbuilding', lucide: 'hard-hat' },
+            { label: 'Trade loading', href: '/admin/shipbuilding/resource-loading', match: ['/admin/shipbuilding/resource-loading'], tab: 'shipbuilding', lucide: 'chart-column-stacked' },
             { label: 'Qualifications', href: '/admin/shipbuilding/qualifications', match: ['/admin/shipbuilding/qualifications'], tab: 'shipbuilding', lucide: 'badge-check' },
             { label: 'Trades', href: '/admin/shipbuilding/trades', match: ['/admin/shipbuilding/trades'], tab: 'shipbuilding', lucide: 'wrench' },
             { label: 'Qualification types', href: '/admin/shipbuilding/qualification-types', match: ['/admin/shipbuilding/qualification-types'], tab: 'shipbuilding', lucide: 'list-checks' },

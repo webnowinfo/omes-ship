@@ -12,9 +12,11 @@ use App\Shipbuilding\Http\Requests\WorkPackageRequest;
 use App\Shipbuilding\Http\Requests\WpDependencyRequest;
 use App\Shipbuilding\Models\Milestone;
 use App\Shipbuilding\Models\Project;
+use App\Shipbuilding\Models\Trade;
 use App\Shipbuilding\Models\WorkPackage;
 use App\Shipbuilding\Models\WpDependency;
 use App\Shipbuilding\Services\CriticalPathService;
+use App\Shipbuilding\Services\ProgressService;
 use App\Shipbuilding\Services\WorkPackageService;
 use App\Support\ServerTable\ServerTableQuery;
 use Illuminate\Http\JsonResponse;
@@ -135,6 +137,11 @@ class WorkPackageController extends Controller
                 ->map(fn (WorkPackage $p) => ['id' => $p->id, 'name' => trim($p->workOrder?->order_no.' — '.$p->workOrder?->description, ' —')])
                 ->sortBy('name')->values(),
             'dependencyTypes' => WpDependency::TYPES,
+            'tradeHours' => $workPackage->tradeHours()->with('trade:id,name')->get()
+                ->map(fn ($t) => ['id' => $t->id, 'trade_id' => $t->trade_id, 'trade_name' => $t->trade?->name, 'budget_hours' => (float) $t->budget_hours])
+                ->sortBy('trade_name')->values(),
+            'trades' => Trade::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'liveProgress' => app(ProgressService::class)->progressOf($workPackage),
             ...$this->formOptions(),
         ]);
     }

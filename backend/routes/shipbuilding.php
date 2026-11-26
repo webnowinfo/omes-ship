@@ -7,6 +7,7 @@ use App\Shipbuilding\Http\Controllers\ProjectController;
 use App\Shipbuilding\Http\Controllers\QualificationTypeController;
 use App\Shipbuilding\Http\Controllers\ShipbuildingHomeController;
 use App\Shipbuilding\Http\Controllers\TradeController;
+use App\Shipbuilding\Http\Controllers\TradeHoursController;
 use App\Shipbuilding\Http\Controllers\VesselController;
 use App\Shipbuilding\Http\Controllers\VesselTypeController;
 use App\Shipbuilding\Http\Controllers\WorkerQualificationController;
@@ -70,3 +71,10 @@ Route::get('facility-planner', [FacilityPlannerController::class, 'index'])->nam
 Route::post('facility-reservations', [FacilityPlannerController::class, 'store'])->name('facility-reservations.store');
 Route::put('facility-reservations/{reservation}', [FacilityPlannerController::class, 'update'])->name('facility-reservations.update');
 Route::delete('facility-reservations/{reservation}', [FacilityPlannerController::class, 'destroy'])->name('facility-reservations.destroy');
+
+// Phase 1d — progress, snapshots, hours by trade and trade loading.
+Route::post('projects/{project}/progress-snapshot', [ProjectController::class, 'snapshot'])->name('projects.progress-snapshot');
+Route::post('work-packages/{work_package}/trade-hours', [TradeHoursController::class, 'store'])->name('work-packages.trade-hours.store');
+Route::put('work-packages/{work_package}/trade-hours/{trade_hours}', [TradeHoursController::class, 'update'])->name('work-packages.trade-hours.update');
+Route::delete('work-packages/{work_package}/trade-hours/{trade_hours}', [TradeHoursController::class, 'destroy'])->name('work-packages.trade-hours.destroy');
+Route::get('resource-loading', [TradeHoursController::class, 'loading'])->name('resource-loading.index');

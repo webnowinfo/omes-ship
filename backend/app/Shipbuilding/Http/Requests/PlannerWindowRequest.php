@@ -18,6 +18,7 @@ class PlannerWindowRequest extends FormRequest
             'from' => ['nullable', 'date_format:Y-m-d'],
             'weeks' => ['nullable', 'integer', 'min:2', 'max:104'],
             'project' => ['nullable', 'integer'],
+            'hours_per_worker' => ['nullable', 'numeric', 'min:1', 'max:84'],
         ];
     }
 }

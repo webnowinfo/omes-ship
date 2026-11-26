@@ -17,6 +17,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Progress, S-curve and trade loading (Shipbuilding Phase 1d).** Work package
+  progress is now also derived from finished work-order steps (weighted by estimated
+  time) or at milestones (0 / 50 / 100 %). The project overview shows **earned value in
+  man-hours** — budget, planned (PV), earned (EV) and actual (AC) hours, SPI and CPI
+  stated in words, an **S-curve** with a hover readout and a table view, and hours by
+  stage. A weekly scheduled command (`shipbuilding:snapshot-progress`, Mondays 05:30)
+  records the curve's history so a revised budget does not rewrite past weeks; "Record
+  this week" does it on demand. Packages get a **budget by trade**, and **Trade
+  loading** sets each trade's weekly demand against its headcount for one project or the
+  whole yard, marking overloaded weeks. The shipyard example company includes trade
+  splits, booked hours and eight weeks of history.
 - **Facilities and the facility planner (Shipbuilding Phase 1c).** The yard's docks,
   building berths, slipways, quays, assembly areas, cranes and shiplifts, with their
   limits (vessel length, beam and draft, lifting capacity, floor area), and bookings of

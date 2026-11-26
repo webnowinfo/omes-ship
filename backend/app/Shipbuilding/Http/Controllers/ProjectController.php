@@ -11,6 +11,7 @@ use App\Shipbuilding\Http\Requests\ProjectRequest;
 use App\Shipbuilding\Models\Milestone;
 use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\Vessel;
+use App\Shipbuilding\Services\ProgressService;
 use App\Support\CurrencyRegistry;
 use App\Support\ServerTable\ServerTableQuery;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,11 @@ use Inertia\Response;
 class ProjectController extends Controller
 {
     use StaysOnList;
+
+    public function __construct(private ?ProgressService $progress = null)
+    {
+        $this->progress ??= app(ProgressService::class);
+    }
 
     public function index(Request $request): Response
     {
@@ -81,8 +87,21 @@ class ProjectController extends Controller
                 'slip_days' => $m->slipDays(),
             ])->values(),
             'milestoneTypes' => Milestone::TYPES,
+            // Earned value (docs/shipbuilding §3.3): KPIs, the S-curve and hours by stage.
+            'progress' => $this->progress->figures($project),
+            'curve' => $this->progress->curve($project),
+            'stages' => $this->progress->byStage($project),
+            'lastSnapshot' => $project->snapshots()->max('week_start'),
             ...$this->formOptions(),
         ]);
+    }
+
+    /** Record this week's progress now instead of waiting for Monday's run. */
+    public function snapshot(Project $project): RedirectResponse
+    {
+        $this->progress->snapshot($project);
+
+        return back()->with('success', __('This week\'s progress is recorded.'));
     }
 
     /**

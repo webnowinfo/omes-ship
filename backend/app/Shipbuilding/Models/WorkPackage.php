@@ -68,7 +68,13 @@ class WorkPackage extends Model
         return [
             [WpDependency::class, 'predecessor_id'],
             [WpDependency::class, 'successor_id'],
+            [WorkPackageTradeHours::class, 'work_package_id'],
         ];
+    }
+
+    public function tradeHours(): HasMany
+    {
+        return $this->hasMany(WorkPackageTradeHours::class);
     }
 
     public function workOrder(): BelongsTo

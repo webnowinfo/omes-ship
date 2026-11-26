@@ -23,5 +23,6 @@ final class ShipbuildingModels
         'sb_wp_dependencies' => Models\WpDependency::class,
         'sb_facilities' => Models\Facility::class,
         'sb_facility_reservations' => Models\FacilityReservation::class,
+        'sb_work_package_trade_hours' => Models\WorkPackageTradeHours::class,
     ];
 }

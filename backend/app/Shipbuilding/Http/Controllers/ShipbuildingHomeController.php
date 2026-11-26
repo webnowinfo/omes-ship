@@ -44,6 +44,7 @@ class ShipbuildingHomeController extends Controller
                 'description' => 'Trades, subcontractor personnel and the qualifications each worker holds.',
                 'items' => [
                     ['label' => 'Workforce', 'href' => '/admin/shipbuilding/workforce', 'icon' => 'hard-hat'],
+                    ['label' => 'Trade loading', 'href' => '/admin/shipbuilding/resource-loading', 'icon' => 'chart-column-stacked'],
                     ['label' => 'Qualifications', 'href' => '/admin/shipbuilding/qualifications', 'icon' => 'badge-check'],
                     ['label' => 'Trades', 'href' => '/admin/shipbuilding/trades', 'icon' => 'wrench'],
                     ['label' => 'Qualification types', 'href' => '/admin/shipbuilding/qualification-types', 'icon' => 'list-checks'],

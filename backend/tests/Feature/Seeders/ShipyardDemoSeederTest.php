@@ -229,6 +229,24 @@ class ShipyardDemoSeederTest extends TestCase
         }
     }
 
+    public function test_the_hulls_have_progress_history_and_a_trade_split(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+
+        $project = Project::where('code', 'NB-118')->first();
+        $this->assertSame(8, $project->snapshots()->count());
+
+        $figures = app(\App\Shipbuilding\Services\ProgressService::class)->figures($project);
+        $this->assertGreaterThan(0, $figures['ev']);
+        $this->assertGreaterThan(0, $figures['ac']);
+        $this->assertNotNull($figures['cpi']);
+
+        // Every package's trade split adds up to its budget.
+        foreach (\App\Shipbuilding\Models\WorkPackage::where('project_id', $project->id)->with('tradeHours')->get() as $p) {
+            $this->assertEqualsWithDelta((float) $p->budget_hours, (float) $p->tradeHours->sum('budget_hours'), 0.2);
+        }
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);
@@ -259,6 +277,9 @@ class ShipyardDemoSeederTest extends TestCase
             'dependencies' => DB::table('sb_wp_dependencies')->count(),
             'facilities' => DB::table('sb_facilities')->count(),
             'bookings' => DB::table('sb_facility_reservations')->count(),
+            'trade_hours' => DB::table('sb_work_package_trade_hours')->count(),
+            'activities' => DB::table('employee_activities')->count(),
+            'snapshots' => DB::table('sb_progress_snapshots')->count(),
         ];
     }
 }

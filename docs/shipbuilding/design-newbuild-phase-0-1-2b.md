@@ -357,6 +357,13 @@ All admin pages under `/admin/shipbuilding/...`, gated by a new `TabRegistry` ta
 - Facility planner: one row per facility, overlapping bookings stacked into lanes, confirmed solid, tentative light, warnings outlined; window of 8–52 weeks with earlier/later/today; `?project=` highlights one project (linked from the project tabs).
 - Deleting a facility is refused while bookings are ahead; projects and facilities take their bookings into the trash.
 
+**Built in Phase 1d:**
+
+- `ProgressService`: progress per method — steps by estimated minutes of done or skipped steps (by count when no step has an estimate; 100 % for a finished order without steps), milestone 0 / 50 / 100 by work-order status; PV linear over the planned dates; AC from `employee_activities` ended by the date; SPI and CPI; hours by stage. `refresh()` stores derived progress on steps- and milestone-measured packages.
+- `sb_progress_snapshots`, one row per project and week (Monday), overwritten within the week — not user-deletable history. `shipbuilding:snapshot-progress` (registered and scheduled by the provider, Mondays 05:30; open projects only; nothing while the module is off). The curve takes PV from the current plan for every week and EV/AC from snapshots for past weeks, live for the current one.
+- Dashboard on the project overview: KPI tiles (SPI/CPI below 0.95 or above 1.05 stated in words with ▼/▲, not colour alone), the S-curve (hand-drawn SVG, palette slots 1–3 validated light and dark, planned dashed, direct end labels, crosshair tooltip, table toggle), hours by stage.
+- `sb_work_package_trade_hours` (soft-deleting, one line per trade per package) edited on the package page; `TradeLoadingService` spreads each line evenly over the package's planned days and compares weekly demand with active workers of the trade × hours per worker per week (default 40, adjustable on the page). Absences are not modelled in this copy, so capacity is full headcount.
+
 ### 3.5 Imports
 
 Register importers through the existing `import.entities` filter (`AbstractEntityImporter`), so they appear under **Admin → Import** with mapping profiles and sample files — only while the Shipbuilding module is on:

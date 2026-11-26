@@ -4,6 +4,8 @@ import AppLayout from '../../../layouts/AppLayout';
 import ResourceTable from '../../../components/ResourceTable';
 import ResourceFormDrawer, { useResourceDrawer } from '../../../components/ResourceFormDrawer';
 import ProjectHeader from '../../../components/shipbuilding/ProjectHeader';
+import SCurve from '../../../components/shipbuilding/SCurve';
+import { STAGE_LABELS } from '../../../components/shipbuilding/labels';
 import { __ } from '../../../lib/i18n';
 import { projectFields, projectInitial, TYPE_LABELS } from './fields';
 
@@ -28,6 +30,25 @@ function Fact({ label, children }) {
     );
 }
 
+/** A headline figure; `note` explains an index below or above 1 in words, not colour alone. */
+function Kpi({ label, value, note }) {
+    return (
+        <div className="border border-om-line rounded-om px-3 py-2">
+            <div className="text-[11.5px] uppercase tracking-wide text-om-faint">{label}</div>
+            <div className="text-[18px] font-semibold text-om-ink tabular-nums">{value}</div>
+            {note && <div className={`text-[11.5px] ${note.bad ? 'text-om-blocked' : 'text-om-running'}`}>{note.bad ? '▼ ' : '▲ '}{__(note.text)}</div>}
+        </div>
+    );
+}
+
+/** SPI/CPI below 0.95 is a problem, above 1.05 a gain; in between says nothing. */
+function indexNote(value, below, above) {
+    if (value === null || value === undefined) return null;
+    if (value < 0.95) return { bad: true, text: below };
+    if (value > 1.05) return { bad: false, text: above };
+    return null;
+}
+
 /** "+12 d late", "3 d early", "on plan" — against actual, else forecast. */
 function Slip({ days }) {
     if (days === null || days === undefined) return <span className="text-om-faint">—</span>;
@@ -40,7 +61,7 @@ function Slip({ days }) {
 /** One project: its facts, and its milestones with slip against plan. */
 export default function ProjectShow() {
     const props = usePage().props;
-    const { project, milestones = [], milestoneTypes = [] } = props;
+    const { project, milestones = [], milestoneTypes = [], progress, curve = [], stages = [], lastSnapshot } = props;
     const projectDrawer = useResourceDrawer();
     const milestoneDrawer = useResourceDrawer();
 
@@ -122,6 +143,55 @@ export default function ProjectShow() {
                     <Fact label={__('Payment shares planned')}>{milestones.length ? `${paymentTotal} %` : null}</Fact>
                 </div>
                 {project.notes && <p className="mt-4 text-[13px] text-om-muted whitespace-pre-line">{project.notes}</p>}
+            </div>
+
+            <div className="bg-om-card border border-om-line rounded-om p-5 mb-4">
+                <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+                    <div>
+                        <h2 className="text-[15px] font-semibold text-om-ink">{__('Progress')}</h2>
+                        <p className="text-[12.5px] text-om-muted">
+                            {__('Earned value in man-hours.')}{' '}
+                            {lastSnapshot ? __('Last weekly record: week of :date.', { date: lastSnapshot }) : __('No weekly record yet.')}
+                        </p>
+                    </div>
+                    <Button variant="secondary" onClick={() => router.post(`/admin/shipbuilding/projects/${project.id}/progress-snapshot`, {}, { preserveScroll: true })}>
+                        {__('Record this week')}
+                    </Button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 mb-5">
+                    <Kpi label={__('Complete')} value={`${progress.percent} %`} />
+                    <Kpi label={__('Budget (h)')} value={Math.round(progress.budget).toLocaleString()} />
+                    <Kpi label={__('Planned (PV)')} value={Math.round(progress.pv).toLocaleString()} />
+                    <Kpi label={__('Earned (EV)')} value={Math.round(progress.ev).toLocaleString()} />
+                    <Kpi label={__('Actual (AC)')} value={Math.round(progress.ac).toLocaleString()} />
+                    <Kpi label={__('SPI')} value={progress.spi ?? '—'} note={indexNote(progress.spi, 'Behind schedule', 'Ahead of schedule')} />
+                    <Kpi label={__('CPI')} value={progress.cpi ?? '—'} note={indexNote(progress.cpi, 'Over budget', 'Under budget')} />
+                </div>
+                <SCurve points={curve} />
+                {stages.length > 0 && (
+                    <table className="w-full text-[13px] mt-5">
+                        <thead className="text-om-muted text-[12px]">
+                            <tr>
+                                <th className="text-left font-normal py-1">{__('Stage')}</th>
+                                <th className="text-right font-normal py-1">{__('Budget (h)')}</th>
+                                <th className="text-right font-normal py-1">{__('Earned (h)')}</th>
+                                <th className="text-right font-normal py-1">{__('Actual (h)')}</th>
+                                <th className="text-right font-normal py-1">{__('Complete')}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {stages.map((s) => (
+                                <tr key={s.stage} className="border-t border-om-line/60">
+                                    <td className="py-1.5 text-om-ink">{__(STAGE_LABELS[s.stage] ?? s.stage)}</td>
+                                    <td className="py-1.5 text-right tabular-nums">{Math.round(s.budget).toLocaleString()}</td>
+                                    <td className="py-1.5 text-right tabular-nums">{Math.round(s.earned).toLocaleString()}</td>
+                                    <td className={`py-1.5 text-right tabular-nums ${s.actual > s.earned && s.earned > 0 ? 'text-om-blocked' : ''}`}>{Math.round(s.actual).toLocaleString()}</td>
+                                    <td className="py-1.5 text-right tabular-nums">{s.budget > 0 ? `${Math.round((100 * s.earned) / s.budget)} %` : '—'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
             </div>
 
             <ResourceTable

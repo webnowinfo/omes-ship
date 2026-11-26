@@ -8,6 +8,7 @@ use App\Models\Attachment;
 use App\Models\BomItem;
 use App\Models\Company;
 use App\Models\Customer;
+use App\Models\EmployeeActivity;
 use App\Models\InspectionPlan;
 use App\Models\Issue;
 use App\Models\IssueType;
@@ -31,6 +32,7 @@ use App\Models\WorkOrderPlacement;
 use App\Models\Workstation;
 use App\Shipbuilding\Models\Facility;
 use App\Shipbuilding\Models\FacilityReservation;
+use App\Shipbuilding\Models\ProgressSnapshot;
 use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\QualificationType;
 use App\Shipbuilding\Models\Trade;
@@ -39,7 +41,9 @@ use App\Shipbuilding\Models\VesselType;
 use App\Shipbuilding\Models\WorkerProfile;
 use App\Shipbuilding\Models\WorkerQualification;
 use App\Shipbuilding\Models\WorkPackage;
+use App\Shipbuilding\Models\WorkPackageTradeHours;
 use App\Shipbuilding\Models\WpDependency;
+use App\Shipbuilding\Services\ProgressService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -108,6 +112,70 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedProjects();
         $this->seedWorkPackages();
         $this->seedFacilities();
+        $this->seedProgress();
+    }
+
+    // ── Progress: trade hours, booked hours, weekly history (Phase 1d) ───────
+
+    /**
+     * Gives the work packages a split by trade, books the crew's hours on the
+     * packages that have started (a little over earned — the yard runs
+     * slightly over budget), and writes eight weeks of S-curve history.
+     *
+     * The history is demo data: earned value for a past week is the current
+     * earned value scaled by how much of the plan was due then, since a real
+     * yard would have recorded it week by week.
+     */
+    private function seedProgress(): void
+    {
+        $trade = Trade::pluck('id', 'code');
+        $splits = [
+            'fabrication' => ['FITTER' => 1.0],
+            'sub_assembly' => ['WELDER' => 0.5, 'FITTER' => 0.5],
+            'block_assembly' => ['WELDER' => 0.55, 'FITTER' => 0.35, 'RIGGER' => 0.10],
+            'pre_outfitting' => ['PIPE_FITTER' => 0.8, 'WELDER' => 0.2],
+            'painting' => ['PAINTER' => 1.0],
+            'erection' => ['WELDER' => 0.4, 'FITTER' => 0.3, 'RIGGER' => 0.15, 'CRANE_OP' => 0.15],
+        ];
+
+        $packages = WorkPackage::with('workOrder:id,status,planned_start_at')->get();
+        foreach ($packages as $package) {
+            foreach ($splits[$package->stage] ?? ['FITTER' => 1.0] as $code => $share) {
+                WorkPackageTradeHours::updateOrCreate(
+                    ['work_package_id' => $package->id, 'trade_id' => $trade[$code]],
+                    ['budget_hours' => round((float) $package->budget_hours * $share, 1)],
+                );
+            }
+        }
+
+        // Booked hours: earned × 1.08, in 8-hour shifts on the days before today.
+        $crew = Worker::where('code', 'like', 'SY-W-%')->orderBy('code')->pluck('id')->all();
+        $today = now()->startOfDay();
+        foreach ($packages->filter(fn ($p) => (float) $p->progress_pct > 0) as $n => $package) {
+            $shifts = min(60, (int) ceil((float) $package->budget_hours * (float) $package->progress_pct / 100 * 1.08 / 8));
+            for ($s = 0; $s < $shifts; $s++) {
+                $start = $today->copy()->subDays(1 + intdiv($s, 2))->setTime($s % 2 ? 15 : 7, 0);
+                EmployeeActivity::firstOrCreate(
+                    ['worker_id' => $crew[($n + $s) % count($crew)], 'work_order_id' => $package->work_order_id, 'starts_at' => $start],
+                    ['type' => 'work', 'ends_at' => $start->copy()->addHours(8), 'label' => 'Shipyard demo'],
+                );
+            }
+        }
+
+        // Eight weeks of history for the hulls in build.
+        $progress = app(ProgressService::class);
+        foreach (Project::whereIn('code', ['NB-118', 'NB-119', 'NB-121'])->get() as $project) {
+            $now = $progress->figures($project);
+            for ($w = 8; $w >= 1; $w--) {
+                $monday = $today->copy()->startOfWeek()->subWeeks($w);
+                $then = $progress->figures($project, $monday->copy()->addDays(6)->endOfDay());
+                $share = $now['pv'] > 0 ? min(1, $then['pv'] / $now['pv']) : 0;
+                ProgressSnapshot::updateOrCreate(
+                    ['project_id' => $project->id, 'week_start' => $monday->toDateString()],
+                    ['budget_hours' => $now['budget'], 'planned_hours' => $then['pv'], 'earned_hours' => round($now['ev'] * $share, 1), 'actual_hours' => $then['ac']],
+                );
+            }
+        }
     }
 
     // ── Facilities and bookings (Shipbuilding Phase 1c) ──────────────────────

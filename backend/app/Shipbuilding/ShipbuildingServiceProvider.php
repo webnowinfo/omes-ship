@@ -64,6 +64,15 @@ class ShipbuildingServiceProvider extends ServiceProvider
                 : null,
         );
 
+        // Weekly earned-value snapshots for the S-curve (Monday morning, before
+        // the planning meeting). Runs under the existing `schedule:run`.
+        if ($this->app->runningInConsole()) {
+            $this->commands([Console\SnapshotProgressCommand::class]);
+        }
+        $this->callAfterResolving(\Illuminate\Console\Scheduling\Schedule::class, function ($schedule) {
+            $schedule->command('shipbuilding:snapshot-progress')->weeklyOn(1, '05:30')->withoutOverlapping();
+        });
+
         if (! $this->app->routesAreCached()) {
             Route::middleware(['web', 'auth', 'tab.access'])
                 ->prefix('admin/shipbuilding')

@@ -47,9 +47,16 @@ function LinkList({ title, links, empty, onRemove }) {
 /** One work package: its plan, hours, critical-path position and links. */
 export default function WorkPackageShow() {
     const props = usePage().props;
-    const { project, workPackage: wp, predecessors = [], successors = [], candidates = [], dependencyTypes = [] } = props;
+    const { project, workPackage: wp, predecessors = [], successors = [], candidates = [], dependencyTypes = [], tradeHours = [], trades = [], liveProgress } = props;
     const editDrawer = useResourceDrawer();
     const linkDrawer = useResourceDrawer();
+    const tradeDrawer = useResourceDrawer();
+    const tradeTotal = tradeHours.reduce((sum, t) => sum + Number(t.budget_hours), 0);
+
+    const removeTrade = (t) => confirm(
+        { title: __('Remove the :trade hours from this package?', { trade: t.trade_name }), confirmLabel: __('Remove') },
+        () => router.delete(`/admin/shipbuilding/work-packages/${wp.id}/trade-hours/${t.id}`, { preserveScroll: true }),
+    );
     const { confirm, dialog } = useConfirm();
     const cpm = wp.cpm;
 
@@ -71,7 +78,7 @@ export default function WorkPackageShow() {
 
     const progress = wp.progress_method === 'quantity' && wp.planned_quantity
         ? `${Number(wp.done_quantity ?? 0)} / ${Number(wp.planned_quantity)} ${wp.quantity_unit ?? ''}`
-        : `${Math.round(Number(wp.progress_pct))} %`;
+        : `${Math.round(Number(liveProgress ?? wp.progress_pct))} %`;
 
     return (
         <>
@@ -128,6 +135,44 @@ export default function WorkPackageShow() {
                 <LinkList title={__('Holds up')} links={successors} empty={__('Nothing waits for this package.')} onRemove={remove} />
             </div>
 
+            <div className="flex items-center justify-between mt-6 mb-2">
+                <div>
+                    <h2 className="text-[15px] font-semibold text-om-ink">{__('Hours by trade')}</h2>
+                    <p className="text-[12.5px] text-om-muted">
+                        {__(':split of :budget h split by trade.', { split: tradeTotal.toLocaleString(), budget: Number(wp.budget_hours).toLocaleString() })}
+                        {Math.abs(tradeTotal - Number(wp.budget_hours)) > 0.05 && tradeHours.length > 0 && (
+                            <span className="text-om-pending"> {__('Does not match the package budget.')}</span>
+                        )}
+                    </p>
+                </div>
+                <Button variant="secondary" leftIcon={<Icon name="plus" size={14} />} onClick={tradeDrawer.create}>{__('Add trade')}</Button>
+            </div>
+            <div className="bg-om-card border border-om-line rounded-om">
+                {tradeHours.length === 0 && <p className="px-4 py-3 text-[12.5px] text-om-faint">{__('No trade split yet — trade loading counts this package only once it has one.')}</p>}
+                <ul className="divide-y divide-om-line">
+                    {tradeHours.map((t) => (
+                        <li key={t.id} className="flex items-center justify-between px-4 py-2 text-[13px]">
+                            <span className="text-om-ink">{t.trade_name}</span>
+                            <span className="flex items-center gap-3">
+                                <span className="tabular-nums">{Number(t.budget_hours).toLocaleString()} h</span>
+                                <button type="button" className="text-om-muted hover:text-om-ink" onClick={() => tradeDrawer.edit(t)} title={__('Edit')}><Icon name="square-pen" size={15} /></button>
+                                <button type="button" className="text-om-faint hover:text-om-blocked" onClick={() => removeTrade(t)} title={__('Remove')}><Icon name="trash-2" size={15} /></button>
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+
+            <ResourceFormDrawer
+                {...tradeDrawer.props}
+                action={`/admin/shipbuilding/work-packages/${wp.id}/trade-hours`}
+                fields={[
+                    { name: 'trade_id', label: 'Trade', type: 'select', required: true, options: trades.map((t) => ({ value: t.id, label: t.name })) },
+                    { name: 'budget_hours', label: 'Budget (man-hours)', type: 'number', required: true, min: 0, step: 0.5 },
+                ]}
+                initial={(r) => ({ trade_id: r ? String(r.trade_id) : '', budget_hours: r ? String(r.budget_hours) : '' })}
+                title={{ create: __('Add trade'), edit: __('Edit trade hours') }}
+            />
             <ResourceFormDrawer
                 {...linkDrawer.props}
                 action={`/admin/shipbuilding/work-packages/${wp.id}/dependencies`}

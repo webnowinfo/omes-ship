@@ -52,6 +52,11 @@ class Project extends Model
         return $this->hasMany(WorkPackage::class);
     }
 
+    public function snapshots(): HasMany
+    {
+        return $this->hasMany(ProgressSnapshot::class);
+    }
+
     public function vessel(): BelongsTo
     {
         return $this->belongsTo(Vessel::class)->withTrashed();
