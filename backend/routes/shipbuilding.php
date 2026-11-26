@@ -8,6 +8,7 @@ use App\Shipbuilding\Http\Controllers\PartController;
 use App\Shipbuilding\Http\Controllers\ProjectController;
 use App\Shipbuilding\Http\Controllers\QualificationTypeController;
 use App\Shipbuilding\Http\Controllers\ShipbuildingHomeController;
+use App\Shipbuilding\Http\Controllers\SteelController;
 use App\Shipbuilding\Http\Controllers\TradeController;
 use App\Shipbuilding\Http\Controllers\TradeHoursController;
 use App\Shipbuilding\Http\Controllers\UnitLevelController;
@@ -95,3 +96,14 @@ Route::get('projects/{project}/parts/rows', [PartController::class, 'rows'])->na
 Route::post('projects/{project}/parts', [PartController::class, 'store'])->name('projects.parts.store');
 Route::put('parts/{part}', [PartController::class, 'update'])->name('parts.update');
 Route::delete('parts/{part}', [PartController::class, 'destroy'])->name('parts.destroy');
+
+// Phase 2B-b — steel grades and steel lots (heat number, mill certificate).
+Route::get('steel-grades', [SteelController::class, 'grades'])->name('steel-grades.index');
+Route::post('steel-grades', [SteelController::class, 'storeSpec'])->name('steel-grades.store');
+Route::put('steel-grades/{steel_spec}', [SteelController::class, 'updateSpec'])->name('steel-grades.update');
+Route::delete('steel-grades/{steel_spec}', [SteelController::class, 'destroySpec'])->name('steel-grades.destroy');
+Route::get('steel-lots', [SteelController::class, 'lots'])->name('steel-lots.index');
+Route::get('steel-lots/rows', [SteelController::class, 'lotRows'])->name('steel-lots.rows');
+Route::put('steel-lots/{material_lot}', [SteelController::class, 'updateLot'])->name('steel-lots.update')->whereNumber('material_lot');
+Route::post('steel-lots/{material_lot}/certificate', [SteelController::class, 'uploadCertificate'])->name('steel-lots.certificate.store');
+Route::get('steel-lots/{material_lot}/certificate', [SteelController::class, 'downloadCertificate'])->name('steel-lots.certificate.show');

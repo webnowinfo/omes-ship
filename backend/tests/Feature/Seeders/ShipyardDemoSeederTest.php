@@ -268,6 +268,21 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertTrue(\App\Shipbuilding\Models\WorkPackage::where('project_id', $project->id)->whereNotNull('hull_unit_id')->exists());
     }
 
+    public function test_steel_is_traceable_and_the_quarantined_heat_cannot_be_released(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+
+        // Every released heat lot meets its grade's certificate requirement.
+        foreach (MaterialLot::where('lot_number', 'like', 'HEAT-%')->where('status', MaterialLot::STATUS_RELEASED)->get() as $lot) {
+            $this->assertNull(\App\Shipbuilding\Services\SteelReleaseGuard::problem($lot), "{$lot->lot_number} is released without its certificate.");
+        }
+
+        // The quarantined heat carries the 3.1 its hold reason describes, so release stays refused.
+        $held = MaterialLot::where('lot_number', 'HEAT-AH36-7A2350')->firstOrFail();
+        $this->assertSame('3.1', \App\Shipbuilding\Models\SteelLotDetail::where('material_lot_id', $held->id)->value('certificate_type'));
+        $this->assertStringContainsString('3.2', (string) \App\Shipbuilding\Services\SteelReleaseGuard::problem($held));
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);
@@ -303,6 +318,8 @@ class ShipyardDemoSeederTest extends TestCase
             'snapshots' => DB::table('sb_progress_snapshots')->count(),
             'hull_units' => DB::table('sb_hull_units')->count(),
             'parts' => DB::table('sb_parts')->count(),
+            'steel_specs' => DB::table('sb_steel_specs')->count(),
+            'steel_lot_details' => DB::table('sb_steel_lot_details')->count(),
         ];
     }
 }

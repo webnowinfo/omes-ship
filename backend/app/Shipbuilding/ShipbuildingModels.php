@@ -27,5 +27,6 @@ final class ShipbuildingModels
         'sb_unit_levels' => Models\UnitLevel::class,
         'sb_hull_units' => Models\HullUnit::class,
         'sb_parts' => Models\Part::class,
+        'sb_steel_specs' => Models\SteelSpec::class,
     ];
 }

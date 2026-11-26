@@ -17,6 +17,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Steel grades, heat numbers and mill certificates (Shipbuilding Phase 2B-b).**
+  **Steel grades** mark which stock materials are steel — form, grade, thickness,
+  standard size, profile designation — and which EN 10204 certificate (2.2, 3.1 or 3.2)
+  their lots need. **Steel lots** lists every received plate and profile with its heat
+  number, certificate type and number, class stamp, plate number, measured size and the
+  certificate scan; searching a heat number finds every plate of that heat, and each lot
+  says whether it is ready to release. **No certificate, no cutting:** a lot of a grade
+  that requires a certificate is refused release without its heat number and a
+  certificate at least that strong — on the lot page, its Release action, inspections,
+  the API and imports alike. Heat numbers import from the mill's list under *Admin →
+  Import*. In the shipyard example company the quarantined heat carries the 3.1
+  certificate that keeps it on hold.
 - **Hull breakdown and parts (Shipbuilding Phase 2B-a).** Each project gets a **hull
   breakdown** — hull, ring sections, blocks, panels, in levels the yard defines and may
   skip (a tug goes straight from hull to panels) — with frames, deck, side, net and gross

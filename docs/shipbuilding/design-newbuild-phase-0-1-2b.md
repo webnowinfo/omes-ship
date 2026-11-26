@@ -514,6 +514,13 @@ Receiving uses the existing material lot flow and inbound `Inspection` with disp
 - Imports: hull units (project + code; parents must come first in the file or exist; a changed parent moves the unit) and parts (project + part no.; unit and material by code; 500 rows per chunk).
 - The tree's move uses a parent picker of the units already loaded in the explorer rather than drag and drop.
 
+**Built in Phase 2B-b:**
+
+- `sb_steel_specs` (one live spec per material, soft-deleting) gained `required_certificate` — the weakest EN 10204 document a lot may be released with (2.2 < 3.1 < 3.2; null: none). `sb_steel_lot_details` is the 1:1 lot extension, with `certificate_attachment_id` for the mill certificate scan.
+- **Changed from the plan:** instead of extra sections on the core Material and Material-lot forms, the shipbuilding area has its own **Steel grades** and **Steel lots** pages (each lot links to its core page), so no core page changes.
+- The release rule (`SteelReleaseGuard`) is a `MaterialLot::saving` listener registered by the provider: releasing a lot — or creating one released — of a grade with a required certificate needs a heat number and a certificate that meets it, or a validation error on `status` is raised. That covers the lot form, its Release action, inspection dispositions, the API and imports. Materials without a spec, grades requiring nothing, and installations with the module off are untouched.
+- Steel lots list: server-paginated over lots whose material has a live spec, search includes the heat number, and a "ready to release" column shows what the rule would say. Import of heat and certificate details by lot number.
+
 ### 4.3 Traceability chain
 
 ```

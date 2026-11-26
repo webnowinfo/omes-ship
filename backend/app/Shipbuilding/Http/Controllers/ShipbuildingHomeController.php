@@ -33,6 +33,14 @@ class ShipbuildingHomeController extends Controller
                 ],
             ],
             [
+                'title' => 'Steel',
+                'description' => 'Steel grades and the heat number and mill certificate of every plate and profile received.',
+                'items' => [
+                    ['label' => 'Steel lots', 'href' => '/admin/shipbuilding/steel-lots', 'icon' => 'flame'],
+                    ['label' => 'Steel grades', 'href' => '/admin/shipbuilding/steel-grades', 'icon' => 'layers-2'],
+                ],
+            ],
+            [
                 'title' => 'Facilities',
                 'description' => 'Docks, berths, quays, assembly areas and cranes, and who has them booked when.',
                 'items' => [

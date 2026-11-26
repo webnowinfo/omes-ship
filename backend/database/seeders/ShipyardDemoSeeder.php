@@ -37,6 +37,8 @@ use App\Shipbuilding\Models\Part;
 use App\Shipbuilding\Models\ProgressSnapshot;
 use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\QualificationType;
+use App\Shipbuilding\Models\SteelLotDetail;
+use App\Shipbuilding\Models\SteelSpec;
 use App\Shipbuilding\Models\Trade;
 use App\Shipbuilding\Models\UnitLevel;
 use App\Shipbuilding\Models\Vessel;
@@ -118,6 +120,51 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedFacilities();
         $this->seedProgress();
         $this->seedHull();
+        $this->seedSteel();
+    }
+
+    // ── Steel grades and mill details (Shipbuilding Phase 2B-b) ──────────────
+
+    /**
+     * The yard's plate, profile and pipe materials as steel, and each
+     * heat-numbered lot's mill details, read from the certificate number in
+     * its supplier reference ("BSM-7A2291 / cert 3.2 no. 44817"). The
+     * quarantined heat 7A2350 came with a 3.1 certificate where AH36 needs a
+     * 3.2 — which is why it is on hold, and why it cannot be released.
+     */
+    private function seedSteel(): void
+    {
+        foreach ([
+            'MAT-PL-AH36-12' => ['plate', 'AH36', 12, 2500, 10000, null, '3.2'],
+            'MAT-PL-AH36-15' => ['plate', 'AH36', 15, 2500, 10000, null, '3.2'],
+            'MAT-PL-DH36-20' => ['plate', 'DH36', 20, 2500, 12000, null, '3.2'],
+            'MAT-HP-200' => ['profile', 'A', 10, null, 12000, 'HP 200x10', '3.1'],
+            'MAT-HP-160' => ['profile', 'A', 8, null, 12000, 'HP 160x8', '3.1'],
+            'MAT-PIPE-DN100' => ['pipe', 'P235GH', 6.3, null, 6000, 'DN100', '3.1'],
+        ] as $code => [$form, $grade, $t, $width, $length, $designation, $certificate]) {
+            $material = Material::where('code', $code)->first();
+            if (! $material) {
+                continue;
+            }
+            SteelSpec::updateOrCreate(['material_id' => $material->id], [
+                'form' => $form, 'grade' => $grade, 'thickness_mm' => $t, 'std_width_mm' => $width, 'std_length_mm' => $length,
+                'profile_designation' => $designation, 'required_certificate' => $certificate,
+            ]);
+        }
+
+        foreach (MaterialLot::where('lot_number', 'like', 'HEAT-%')->get() as $lot) {
+            $heat = substr($lot->lot_number, strrpos($lot->lot_number, '-') + 1);
+            preg_match('/cert (\d\.\d) no\. (\d+)/', (string) $lot->supplier_lot_no, $m);
+            $quarantined = $heat === '7A2350';
+
+            SteelLotDetail::updateOrCreate(['material_lot_id' => $lot->id], [
+                'heat_no' => $heat,
+                'certificate_type' => $quarantined ? '3.1' : ($m[1] ?? '3.2'),
+                'certificate_no' => $m[2] ?? null,
+                'class_stamp' => str_contains($lot->lot_number, 'DH36') ? 'DNV DH36' : (str_contains($lot->lot_number, 'AH36') ? 'DNV AH36' : 'DNV A'),
+                'plate_no' => 'P-'.substr(md5($lot->lot_number), 0, 5),
+            ]);
+        }
     }
 
     // ── Hull breakdown and parts (Shipbuilding Phase 2B-a) ───────────────────

@@ -50,7 +50,7 @@ class ShipbuildingServiceProvider extends ServiceProvider
             ? [
                 ...$entities,
                 Importers\VesselImporter::class, Importers\ProjectImporter::class, Importers\MilestoneImporter::class,
-                Importers\HullUnitImporter::class, Importers\PartImporter::class,
+                Importers\HullUnitImporter::class, Importers\PartImporter::class, Importers\SteelLotImporter::class,
             ]
             : $entities);
 
@@ -67,6 +67,20 @@ class ShipbuildingServiceProvider extends ServiceProvider
                 ? Services\JobCard::forWorkOrder((int) ($context['workOrderId'] ?? 0))
                 : null,
         );
+
+        // No certificate, no cutting: a steel lot is released only with its heat
+        // number and the certificate its grade requires — enforced on the model
+        // so it holds for every path that releases a lot.
+        \App\Models\MaterialLot::saving(function (\App\Models\MaterialLot $lot) {
+            if ($lot->status !== \App\Models\MaterialLot::STATUS_RELEASED
+                || ($lot->exists && ! $lot->isDirty('status'))
+                || ! ModuleRegistry::isModuleEnabled(self::TAB)) {
+                return;
+            }
+            if ($problem = Services\SteelReleaseGuard::problem($lot)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['status' => $problem]);
+            }
+        });
 
         // Weekly earned-value snapshots for the S-curve (Monday morning, before
         // the planning meeting). Runs under the existing `schedule:run`.
