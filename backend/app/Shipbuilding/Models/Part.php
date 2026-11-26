@@ -9,6 +9,7 @@ use App\Models\MaterialLot;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A fabricated part — plate, profile, bracket, pipe — of the lowest hull unit
@@ -44,6 +45,17 @@ class Part extends Model
             'cut_at' => 'datetime',
             'revision_flag_at' => 'datetime',
         ];
+    }
+
+    /** A deleted part leaves the nests it was placed in. */
+    public function softDeleteCascades(): array
+    {
+        return [[NestPart::class, 'part_id']];
+    }
+
+    public function nestParts(): HasMany
+    {
+        return $this->hasMany(NestPart::class);
     }
 
     public function project(): BelongsTo

@@ -72,3 +72,12 @@ export const ORDER_STATUS_PILL = {
     REJECTED: 'blocked',
     CANCELLED: 'blocked',
 };
+
+// Phase 2B-c — nests and remnants.
+export const NEST_STATUS_LABELS = { planned: 'Planned', released: 'Released', cut: 'Cut', cancelled: 'Cancelled' };
+export const NEST_STATUS_PILL = { planned: 'pending', released: 'running', cut: 'done', cancelled: 'blocked' };
+export const REMNANT_STATUS_LABELS = { available: 'Available', used: 'Used', scrapped: 'Scrapped' };
+export const PART_STATUS_LABELS = { planned: 'Planned', nested: 'Nested', cut: 'Cut', formed: 'Formed', fitted: 'Fitted' };
+
+/** A length in mm without trailing zeros: 10000, 1250.5. */
+export const mm = (v) => (v === null || v === undefined || v === '' ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 }));

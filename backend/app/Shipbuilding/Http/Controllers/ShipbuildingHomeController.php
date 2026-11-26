@@ -41,6 +41,15 @@ class ShipbuildingHomeController extends Controller
                 ],
             ],
             [
+                'title' => 'Fabrication',
+                'description' => 'Cutting nests from plates and remnants, the offcuts left over, and the plates and profiles waiting to be formed. Nests are planned per project.',
+                'items' => [
+                    ['label' => 'Cutting station', 'href' => '/admin/shipbuilding/cutting-station', 'icon' => 'scissors'],
+                    ['label' => 'Remnants', 'href' => '/admin/shipbuilding/remnants', 'icon' => 'square-dashed'],
+                    ['label' => 'Forming', 'href' => '/admin/shipbuilding/forming', 'icon' => 'spline'],
+                ],
+            ],
+            [
                 'title' => 'Facilities',
                 'description' => 'Docks, berths, quays, assembly areas and cranes, and who has them booked when.',
                 'items' => [

@@ -17,6 +17,24 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Nests, cutting station, remnants and forming (Shipbuilding Phase 2B-c).**
+  - **Nests:** a project's new **Nests** tab lists its cutting plans. Each nest places
+    parts on one plate of one stock material, and goes planned → released → cut.
+    Parts can't be over-nested or put on the wrong material, and each part's status
+    follows its nests (nested, then cut).
+  - **Cutting station:** the operator scans the nest, then the plate label (a lot or a
+    remnant). The cut is refused for a plate of another grade or thickness, a lot on
+    hold or not yet released, a remnant that is used or too small, or a lot without
+    enough left. On a cut, every part gets the plate's lot and heat number, and a full
+    plate's weight comes off the lot.
+  - **Remnants:** offcuts are registered at the cutting station, keep their plate's
+    heat, and print on 100 × 50 mm labels. They can be nested again. The **Remnants**
+    page finds one by grade, thickness and minimum size.
+  - **Forming:** the forming station's queue of cut parts that need rolling or
+    pressing.
+  - **Import and demo data:** nests and their parts import from the nesting software
+    under *Admin → Import*. The *Commercial shipyard* example company comes with cut,
+    released and planned nests.
 - **Steel grades, heat numbers and mill certificates (Shipbuilding Phase 2B-b).**
   **Steel grades** mark which stock materials are steel — form, grade, thickness,
   standard size, profile designation — and which EN 10204 certificate (2.2, 3.1 or 3.2)

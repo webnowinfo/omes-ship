@@ -121,6 +121,93 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedProgress();
         $this->seedHull();
         $this->seedSteel();
+        $this->seedNests();
+    }
+
+    // ── Nests, remnants and forming (Shipbuilding Phase 2B-c) ────────────────
+
+    /**
+     * NB-119's double bottom on the cutting line. The parts the hull seed marks
+     * as cut were cut from real nests — through NestingService, so the plate
+     * lot (and its heat) reaches each part and the plate's weight comes off
+     * the lot. N-2101's offcut was nested again for brackets (N-2103); two
+     * more offcuts are in stock. N-2104 is released and waits at the plasma
+     * cutter — scan it with lot HEAT-AH36-7A2291 at the cutting station — and
+     * N-2105 is still being planned. 210-01-001, the turn of the bilge, is cut
+     * and waits for the plate rolls.
+     */
+    private function seedNests(): void
+    {
+        $project = Project::where('code', 'NB-119')->first();
+        $plate12 = Material::where('code', 'MAT-PL-AH36-12')->first();
+        $plate15 = Material::where('code', 'MAT-PL-AH36-15')->first();
+        if (! $project || ! $plate12 || ! $plate15 || \App\Shipbuilding\Models\Nest::where('project_id', $project->id)->exists()) {
+            return;
+        }
+
+        $service = app(\App\Shipbuilding\Services\NestingService::class);
+        $cutter = User::orderBy('id')->first();
+        $warehouse = \App\Models\Warehouse::where('is_default', true)->value('id') ?? \App\Models\Warehouse::value('id');
+        $plasma = Workstation::where('code', 'SY-PLASMA-1')->value('id');
+        $oxy = Workstation::where('code', 'SY-OXYFUEL')->value('id');
+        $part = fn (string $no) => Part::where('project_id', $project->id)->where('part_no', $no)->firstOrFail();
+
+        // Brackets for the floors of P210-03, small enough to come out of an offcut.
+        $panel = HullUnit::where('project_id', $project->id)->where('code', 'P210-03')->first();
+        foreach (['210-03-101' => [600, 400, 8], '210-03-102' => [450, 450, 6]] as $no => [$l, $w, $qty]) {
+            Part::firstOrCreate(['project_id' => $project->id, 'part_no' => $no], [
+                'hull_unit_id' => $panel->id, 'drawing_no' => 'H-210-03', 'drawing_revision' => 'C', 'part_type' => 'bracket',
+                'material_id' => $plate12->id, 'thickness_mm' => 12, 'length_mm' => $l, 'width_mm' => $w,
+                'net_weight_kg' => round($l * $w * 12 * 7.85 / 1e6, 1), 'quantity' => $qty, 'status' => 'planned',
+            ]);
+        }
+
+        $nest = function (string $no, Material $material, array $parts, ?int $machine, float $length = 10000, float $width = 2500) use ($project, $service, $part) {
+            $area = 0.0;
+            foreach ($parts as $p => $qty) {
+                $area += (float) $part($p)->length_mm * (float) $part($p)->width_mm * $qty;
+            }
+            $nest = \App\Shipbuilding\Models\Nest::create([
+                'project_id' => $project->id, 'nest_no' => $no, 'material_id' => $material->id, 'workstation_id' => $machine,
+                'plate_length_mm' => $length, 'plate_width_mm' => $width, 'utilisation_pct' => round($area / ($length * $width) * 100, 1),
+                'program_ref' => str_replace('-', '', $no).'.NC',
+            ]);
+            foreach ($parts as $p => $qty) {
+                // Parts the hull seed marked cut go back to planned so the nest owns their status.
+                $model = $part($p);
+                if ($model->status === 'cut') {
+                    $model->forceFill(['status' => 'planned'])->save();
+                }
+                $service->addPart($nest, $model, $qty);
+            }
+
+            return $nest;
+        };
+        $cut = function ($nest, string $code, int $daysAgo) use ($service, $cutter) {
+            $service->release($nest);
+            $service->cut($nest, $code, $cutter);
+            $at = now()->subDays($daysAgo)->setTime(9 + $daysAgo % 6, 15);
+            $nest->refresh()->forceFill(['released_at' => $at->copy()->subDay(), 'cut_at' => $at])->save();
+            Part::whereIn('id', $nest->nestParts()->pluck('part_id'))->update(['cut_at' => $at]);
+
+            return $nest;
+        };
+
+        $n2101 = $cut($nest('N-2101', $plate12, ['210-02-001' => 1], $plasma), 'HEAT-AH36-7A2291', 12);
+        $cut($nest('N-2102', $plate12, ['210-02-002' => 1], $plasma), 'HEAT-AH36-7A2307', 11);
+        $cut($nest('N-2106', $plate12, ['210-03-001' => 1], $plasma), 'HEAT-AH36-7A2291', 10);
+        $cut($nest('N-2107', $plate12, ['210-03-002' => 1], $plasma), 'HEAT-AH36-7A2307', 9);
+        $n2110 = $cut($nest('N-2110', $plate15, ['210-01-001' => 1], $oxy), 'HEAT-AH36-8B0114', 8);
+        $cut($nest('N-2111', $plate15, ['210-01-002' => 1], $oxy), 'HEAT-AH36-8B0114', 7);
+
+        // Offcuts: N-2101's went into the bracket nest, the other two are in stock.
+        $offcut = $service->registerRemnant($n2101, ['length_mm' => 4000, 'width_mm' => 2500, 'warehouse_id' => $warehouse]);
+        $service->registerRemnant(\App\Shipbuilding\Models\Nest::where('project_id', $project->id)->where('nest_no', 'N-2102')->first(), ['length_mm' => 4000, 'width_mm' => 2400, 'warehouse_id' => $warehouse]);
+        $service->registerRemnant($n2110, ['length_mm' => 3800, 'width_mm' => 2500, 'warehouse_id' => $warehouse]);
+        $cut($nest('N-2103', $plate12, ['210-03-101' => 8], $plasma, 4000, 2500), $offcut->remnant_no, 6);
+
+        $service->release($nest('N-2104', $plate12, ['210-02-003' => 1], $plasma));
+        $nest('N-2105', $plate12, ['210-02-004' => 1, '210-03-102' => 6], $plasma);
     }
 
     // ── Steel grades and mill details (Shipbuilding Phase 2B-b) ──────────────
@@ -221,7 +308,12 @@ class ShipyardDemoSeeder extends Seeder
                 $panel = $unit($project, "P210-{$n}", $b210, 'PANEL', ['name' => $name, 'status' => $status('assembled', 'in_fabrication')]);
                 foreach (range(1, 6) as $i) {
                     $isProfile = $i > 4;
-                    Part::updateOrCreate(['project_id' => $project->id, 'part_no' => sprintf('210-%s-%03d', $n, $i)], [
+                    // The status is set only on a new part: nesting owns it afterwards (seedNests).
+                    $part = Part::firstOrNew(['project_id' => $project->id, 'part_no' => sprintf('210-%s-%03d', $n, $i)]);
+                    if (! $part->exists) {
+                        $part->status = $first ? 'fitted' : ($i <= 2 ? 'cut' : 'planned');
+                    }
+                    $part->fill([
                         'hull_unit_id' => $panel->id,
                         'drawing_no' => "H-210-{$n}", 'drawing_revision' => 'C',
                         'part_type' => $isProfile ? 'profile' : 'plate',
@@ -231,8 +323,7 @@ class ShipyardDemoSeeder extends Seeder
                         'net_weight_kg' => $isProfile ? 128.9 : round(6 * (1.8 + 0.1 * $i) * ($n === '01' ? 15 : 12) * 7.85, 1),
                         'quantity' => $isProfile ? 6 : 1,
                         'needs_forming' => $n === '01' && $i === 1, // the turn of the bilge
-                        'status' => $first ? 'fitted' : ($i <= 2 ? 'cut' : 'planned'),
-                    ]);
+                    ])->save();
                 }
             }
         }

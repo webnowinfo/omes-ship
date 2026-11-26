@@ -283,6 +283,35 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertStringContainsString('3.2', (string) \App\Shipbuilding\Services\SteelReleaseGuard::problem($held));
     }
 
+    public function test_nests_are_cut_with_their_heat_and_leave_remnants(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+        $project = Project::where('code', 'NB-119')->firstOrFail();
+        $nests = \App\Shipbuilding\Models\Nest::where('project_id', $project->id)->get()->keyBy('nest_no');
+
+        $this->assertSame(['cut' => 7, 'planned' => 1, 'released' => 1], $nests->countBy('status')->sortKeys()->all());
+
+        // Every part on a cut nest is cut (or further) and carries the plate's lot.
+        foreach ($nests->where('status', 'cut') as $nest) {
+            foreach ($nest->nestParts()->with('part')->get() as $np) {
+                $this->assertContains($np->part->status, ['cut', 'formed', 'fitted'], "{$np->part->part_no} on {$nest->nest_no}");
+                $this->assertSame($nest->material_lot_id, $np->part->material_lot_id);
+            }
+        }
+
+        // The bracket nest was cut from N-2101's offcut, and keeps its heat.
+        $brackets = $nests['N-2103'];
+        $this->assertNotNull($brackets->source_remnant_id);
+        $this->assertSame('used', $brackets->sourceRemnant->status);
+        $this->assertSame($nests['N-2101']->material_lot_id, $brackets->material_lot_id);
+        $this->assertSame(2, \App\Shipbuilding\Models\Remnant::where('status', 'available')->count());
+
+        // The turn of the bilge is cut and waits for forming; N-2104 waits at the machine with a plate that will pass.
+        $this->assertSame('cut', \App\Shipbuilding\Models\Part::where('project_id', $project->id)->where('part_no', '210-01-001')->value('status'));
+        $check = app(\App\Shipbuilding\Services\NestingService::class)->checkPlate($nests['N-2104'], 'HEAT-AH36-7A2291');
+        $this->assertSame([], $check['problems']);
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);
@@ -320,6 +349,10 @@ class ShipyardDemoSeederTest extends TestCase
             'parts' => DB::table('sb_parts')->count(),
             'steel_specs' => DB::table('sb_steel_specs')->count(),
             'steel_lot_details' => DB::table('sb_steel_lot_details')->count(),
+            'nests' => DB::table('sb_nests')->count(),
+            'nest_parts' => DB::table('sb_nest_parts')->count(),
+            'remnants' => DB::table('sb_remnants')->count(),
+            'part_statuses' => DB::table('sb_parts')->where('status', 'cut')->count(),
         ];
     }
 }

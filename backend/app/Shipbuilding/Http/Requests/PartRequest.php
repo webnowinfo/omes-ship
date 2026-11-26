@@ -33,7 +33,11 @@ class PartRequest extends FormRequest
             'net_weight_kg' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'needs_forming' => ['boolean'],
-            'status' => ['required', Rule::in(Part::STATUSES)],
+            'status' => ['required', Rule::in(Part::STATUSES), function ($attribute, $value, $fail) {
+                if ($value === 'formed' && ! $this->boolean('needs_forming')) {
+                    $fail(__('Only a part that needs forming can be formed.'));
+                }
+            }],
         ];
     }
 }

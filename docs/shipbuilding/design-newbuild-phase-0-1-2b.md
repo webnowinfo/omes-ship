@@ -521,6 +521,26 @@ Receiving uses the existing material lot flow and inbound `Inspection` with disp
 - The release rule (`SteelReleaseGuard`) is a `MaterialLot::saving` listener registered by the provider: releasing a lot — or creating one released — of a grade with a required certificate needs a heat number and a certificate that meets it, or a validation error on `status` is raised. That covers the lot form, its Release action, inspection dispositions, the API and imports. Materials without a spec, grades requiring nothing, and installations with the module off are untouched.
 - Steel lots list: server-paginated over lots whose material has a live spec, search includes the heat number, and a "ready to release" column shows what the rule would say. Import of heat and certificate details by lot number.
 
+**Built in Phase 2B-c:**
+
+- `sb_nests`, `sb_nest_parts` and `sb_remnants` as specified, plus `sb_nests.released_at` and `sb_nests.source_remnant_id` (the remnant a nest was cut from; its lot is copied to `material_lot_id`, so the heat reaches the parts either way). Nest numbers are unique per project, remnant numbers per tenant. Remnants are yard stock, not project stock; `nest_id` is nullable for offcuts from before go-live, `material_lot_id` is required.
+- `NestingService` owns the rules. A part goes onto a **planned** nest only if it is of the nest's material (or has none), and only up to the pieces not already on another live nest. Its status follows: `nested` while any piece is on a nest, `cut` once every piece is cut, and back to `planned` when it leaves every nest. Formed and fitted parts, and parts marked cut by hand without a nest, are left alone.
+- Nest life cycle: planned → released (needs at least one part) → cut, with "back to planning" from released and cancel from planned or released. Only a planned nest is edited, imported over, or has parts changed. A cut nest cannot be cancelled or deleted, because it records which plate its parts came from.
+- **The cut** (`checkPlate` / `cut`). The scanned label is a remnant number or a lot number. The cut is refused when:
+  - the nest isn't released;
+  - the label is unknown;
+  - the lot isn't released (a remnant's lot may also be consumed, since the remnant is what is left of it);
+  - the remnant isn't available, or is too small for the nest plate either way round;
+  - the plate's material is different and doesn't have the same steel grade and nominal thickness;
+  - a full plate's lot doesn't have enough left.
+
+  Every problem is listed at once. On a cut, the parts get the plate's lot and `cut_at`. A full plate's weight (length × width × nominal thickness × 7.85 t/m³) is booked off the lot when its unit is t or kg; one piece is booked when the unit is pcs. A remnant is marked used instead, and the lot is not booked again.
+- **Changed from the plan:** the cutting station is a page in the shipbuilding area (`/admin/shipbuilding/cutting-station`) rather than a core operator screen. It works scan-first with large targets: nest, then plate, then cut, then register remnants and print labels. It stays on one page and talks JSON.
+- Remnants are registered after the cut. One can't be bigger than its plate (or its source remnant), and the number is generated as `R-<project>-<nest>-<n>`. Labels are a 100 × 50 mm PDF with a CODE 128 barcode and a QR of the remnant number, using the core `LabelGenerator`. Remnants stock page: server-paginated, with grade, thickness and `>=` size filters. Only an available remnant is edited or scrapped, and a used one is never deleted.
+- Forming: only a cut part that needs forming can be marked formed, and the part form refuses `formed` for a part that doesn't need it. The **Forming** page is the forming station's queue across projects, showing each part's heat.
+- Nest import: one row per part on a nest, with the nest columns repeated on each row (project, nest no., plate material, plate size, utilisation, CNC program, machine, part no., quantity). A released or cut nest is reported and left unchanged.
+- Demo data: NB-119 has six nests cut from three heats. One offcut was nested again for brackets and two are still in stock. N-2104 is released and waiting at the plasma cutter (scan lot `HEAT-AH36-7A2291`), N-2105 is planned, and the turn-of-the-bilge plate waits for forming.
+
 ### 4.3 Traceability chain
 
 ```

@@ -28,5 +28,8 @@ final class ShipbuildingModels
         'sb_hull_units' => Models\HullUnit::class,
         'sb_parts' => Models\Part::class,
         'sb_steel_specs' => Models\SteelSpec::class,
+        'sb_nests' => Models\Nest::class,
+        'sb_nest_parts' => Models\NestPart::class,
+        'sb_remnants' => Models\Remnant::class,
     ];
 }

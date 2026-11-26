@@ -1,12 +1,16 @@
 <?php
 
+use App\Shipbuilding\Http\Controllers\CuttingStationController;
 use App\Shipbuilding\Http\Controllers\FacilityController;
 use App\Shipbuilding\Http\Controllers\FacilityPlannerController;
+use App\Shipbuilding\Http\Controllers\FormingController;
 use App\Shipbuilding\Http\Controllers\HullController;
 use App\Shipbuilding\Http\Controllers\MilestoneController;
+use App\Shipbuilding\Http\Controllers\NestController;
 use App\Shipbuilding\Http\Controllers\PartController;
 use App\Shipbuilding\Http\Controllers\ProjectController;
 use App\Shipbuilding\Http\Controllers\QualificationTypeController;
+use App\Shipbuilding\Http\Controllers\RemnantController;
 use App\Shipbuilding\Http\Controllers\ShipbuildingHomeController;
 use App\Shipbuilding\Http\Controllers\SteelController;
 use App\Shipbuilding\Http\Controllers\TradeController;
@@ -107,3 +111,34 @@ Route::get('steel-lots/rows', [SteelController::class, 'lotRows'])->name('steel-
 Route::put('steel-lots/{material_lot}', [SteelController::class, 'updateLot'])->name('steel-lots.update')->whereNumber('material_lot');
 Route::post('steel-lots/{material_lot}/certificate', [SteelController::class, 'uploadCertificate'])->name('steel-lots.certificate.store');
 Route::get('steel-lots/{material_lot}/certificate', [SteelController::class, 'downloadCertificate'])->name('steel-lots.certificate.show');
+
+// Phase 2B-c — nests, the cutting station, remnants and forming.
+Route::get('projects/{project}/nests', [NestController::class, 'index'])->name('projects.nests.index');
+Route::get('projects/{project}/nests/rows', [NestController::class, 'rows'])->name('projects.nests.rows');
+Route::post('projects/{project}/nests', [NestController::class, 'store'])->name('projects.nests.store');
+Route::get('nests/{nest}', [NestController::class, 'show'])->name('nests.show');
+Route::put('nests/{nest}', [NestController::class, 'update'])->name('nests.update');
+Route::delete('nests/{nest}', [NestController::class, 'destroy'])->name('nests.destroy');
+Route::post('nests/{nest}/release', [NestController::class, 'release'])->name('nests.release');
+Route::post('nests/{nest}/reopen', [NestController::class, 'reopen'])->name('nests.reopen');
+Route::post('nests/{nest}/cancel', [NestController::class, 'cancel'])->name('nests.cancel');
+Route::get('nests/{nest}/candidates', [NestController::class, 'candidates'])->name('nests.candidates');
+Route::post('nests/{nest}/parts', [NestController::class, 'storePart'])->name('nests.parts.store');
+Route::delete('nests/{nest}/parts/{nest_part}', [NestController::class, 'destroyPart'])->name('nests.parts.destroy');
+Route::post('nests/{nest}/remnants', [RemnantController::class, 'store'])->name('nests.remnants.store');
+
+Route::get('cutting-station', [CuttingStationController::class, 'index'])->name('cutting-station.index');
+Route::get('cutting-station/lookup', [CuttingStationController::class, 'lookup'])->name('cutting-station.lookup');
+Route::post('cutting-station/nests/{nest}/check', [CuttingStationController::class, 'check'])->name('cutting-station.check');
+Route::post('cutting-station/nests/{nest}/cut', [CuttingStationController::class, 'cut'])->name('cutting-station.cut');
+
+Route::get('remnants', [RemnantController::class, 'index'])->name('remnants.index');
+Route::get('remnants/rows', [RemnantController::class, 'rows'])->name('remnants.rows');
+Route::get('remnants/labels', [RemnantController::class, 'labels'])->name('remnants.labels');
+Route::put('remnants/{remnant}', [RemnantController::class, 'update'])->name('remnants.update');
+Route::post('remnants/{remnant}/scrap', [RemnantController::class, 'scrap'])->name('remnants.scrap');
+Route::delete('remnants/{remnant}', [RemnantController::class, 'destroy'])->name('remnants.destroy');
+
+Route::get('forming', [FormingController::class, 'index'])->name('forming.index');
+Route::get('forming/rows', [FormingController::class, 'rows'])->name('forming.rows');
+Route::post('parts/{part}/formed', [FormingController::class, 'markFormed'])->name('parts.formed');

@@ -51,6 +51,7 @@ class ShipbuildingServiceProvider extends ServiceProvider
                 ...$entities,
                 Importers\VesselImporter::class, Importers\ProjectImporter::class, Importers\MilestoneImporter::class,
                 Importers\HullUnitImporter::class, Importers\PartImporter::class, Importers\SteelLotImporter::class,
+                Importers\NestImporter::class,
             ]
             : $entities);
 
