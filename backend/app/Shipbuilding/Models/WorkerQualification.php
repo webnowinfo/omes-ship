@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A qualification a worker holds: certificate number, issuer, issue and expiry
@@ -76,6 +77,12 @@ class WorkerQualification extends Model
     public function type(): BelongsTo
     {
         return $this->belongsTo(QualificationType::class, 'qualification_type_id')->withTrashed();
+    }
+
+    /** What a welding qualification covers (Phase 3a); null for other categories. */
+    public function welderScope(): HasOne
+    {
+        return $this->hasOne(WelderScope::class);
     }
 
     public function certificate(): BelongsTo

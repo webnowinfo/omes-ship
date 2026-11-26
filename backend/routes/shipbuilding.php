@@ -22,6 +22,8 @@ use App\Shipbuilding\Http\Controllers\TradeHoursController;
 use App\Shipbuilding\Http\Controllers\UnitLevelController;
 use App\Shipbuilding\Http\Controllers\VesselController;
 use App\Shipbuilding\Http\Controllers\VesselTypeController;
+use App\Shipbuilding\Http\Controllers\WelderController;
+use App\Shipbuilding\Http\Controllers\WeldingProcedureController;
 use App\Shipbuilding\Http\Controllers\WorkerQualificationController;
 use App\Shipbuilding\Http\Controllers\WorkforceController;
 use App\Shipbuilding\Http\Controllers\WorkPackageController;
@@ -167,3 +169,21 @@ Route::get('drawings/{drawing}/file', [DrawingController::class, 'downloadFile']
 Route::post('parts/{part}/confirm-revision', [DrawingController::class, 'confirmPart'])->name('parts.confirm-revision');
 
 Route::get('projects/{project}/production', [ProductionController::class, 'index'])->name('projects.production.index');
+
+// Phase 3a — welding procedures (WPS, PQR), welder scopes and continuity.
+Route::get('wps', [WeldingProcedureController::class, 'wps'])->name('wps.index');
+Route::post('wps', [WeldingProcedureController::class, 'storeWps'])->name('wps.store');
+Route::put('wps/{wps}', [WeldingProcedureController::class, 'updateWps'])->name('wps.update');
+Route::delete('wps/{wps}', [WeldingProcedureController::class, 'destroyWps'])->name('wps.destroy');
+Route::post('wps/{wps}/approve', [WeldingProcedureController::class, 'approveWps'])->name('wps.approve');
+Route::post('wps/{wps}/withdraw', [WeldingProcedureController::class, 'withdrawWps'])->name('wps.withdraw');
+Route::post('wps/{wps}/revisions', [WeldingProcedureController::class, 'reviseWps'])->name('wps.revisions.store');
+Route::get('pqrs', [WeldingProcedureController::class, 'pqrs'])->name('pqrs.index');
+Route::post('pqrs', [WeldingProcedureController::class, 'storePqr'])->name('pqrs.store');
+Route::put('pqrs/{pqr}', [WeldingProcedureController::class, 'updatePqr'])->name('pqrs.update');
+Route::delete('pqrs/{pqr}', [WeldingProcedureController::class, 'destroyPqr'])->name('pqrs.destroy');
+Route::post('pqrs/{pqr}/report', [WeldingProcedureController::class, 'uploadReport'])->name('pqrs.report.store');
+Route::get('pqrs/{pqr}/report', [WeldingProcedureController::class, 'downloadReport'])->name('pqrs.report.show');
+Route::get('welders', [WelderController::class, 'index'])->name('welders.index');
+Route::put('welders/{qualification}', [WelderController::class, 'updateScope'])->name('welders.scope.update');
+Route::post('welders/{qualification}/continuity', [WelderController::class, 'confirmContinuity'])->name('welders.continuity.store');

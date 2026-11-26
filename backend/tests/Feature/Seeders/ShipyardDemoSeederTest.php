@@ -348,6 +348,27 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertNotNull(collect(app(\App\Shipbuilding\Services\ProductionKpiService::class)->forProject($nb118)['by_stage'])->firstWhere('hours_per_t', '!==', null));
     }
 
+    public function test_the_welders_have_scopes_and_the_wps_register_has_every_state(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+        $welding = app(\App\Shipbuilding\Services\WeldingService::class);
+        $qualification = fn (string $worker, string $type) => \App\Shipbuilding\Models\WorkerQualification::query()
+            ->whereHas('worker', fn ($q) => $q->where('code', $worker))->whereHas('type', fn ($q) => $q->where('code', $type))->firstOrFail();
+
+        $this->assertSame([], $welding->welderProblems($qualification('SY-W-001', 'WELD_9606_135')));
+        $this->assertStringContainsString('lapsed', implode(' ', $welding->welderProblems($qualification('SY-W-002', 'WELD_9606_136'))));
+        $this->assertStringContainsString('expired', implode(' ', $welding->welderProblems($qualification('SY-W-003', 'WELD_9606_136'))));
+        $this->assertStringContainsString('scan', implode(' ', $welding->welderProblems($qualification('SY-W-004', 'WELD_9606_135'))));
+        $this->assertSame('due', $welding->continuityStatus($qualification('SY-W-005', 'WELD_9606_135')->welderScope));
+
+        $wps = \App\Shipbuilding\Models\Wps::all();
+        $this->assertEqualsCanonicalizing(['approved', 'draft', 'withdrawn'], $wps->pluck('status')->unique()->values()->all());
+        $this->assertSame(1, $wps->where('code', 'WPS-135-FW-01')->where('status', 'approved')->count());
+        $adam = $qualification('SY-W-001', 'WELD_9606_135')->welderScope;
+        $this->assertSame([], $welding->scopeVsWps($adam, $wps->where('code', 'WPS-135-BW-01')->first()));
+        $this->assertNotSame([], $welding->scopeVsWps($adam, $wps->where('code', 'WPS-121-BW-01')->first()));
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);
@@ -391,6 +412,10 @@ class ShipyardDemoSeederTest extends TestCase
             'part_statuses' => DB::table('sb_parts')->where('status', 'cut')->count(),
             'drawings' => DB::table('sb_drawings')->count(),
             'erection_placed' => DB::table('sb_hull_units')->whereNotNull('erection_seq')->count(),
+            'wps' => DB::table('sb_wps')->count(),
+            'pqrs' => DB::table('sb_pqrs')->count(),
+            'welder_scopes' => DB::table('sb_welder_scopes')->count(),
+            'continuity_log' => DB::table('sb_welder_continuity')->count(),
         ];
     }
 }

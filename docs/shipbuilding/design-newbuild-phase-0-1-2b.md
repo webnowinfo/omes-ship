@@ -858,6 +858,35 @@ Per party (`sb_inspection_request_parties`): `party` (`yard_qc`, `owner`, `class
 - first-time acceptance rate of inspection requests, per party
 - qualifications expiring in the next 30 days; continuity overdue
 
+### 5.5 Built in Phase 3
+
+**Phase 3a — WPS, PQR, welder scopes, continuity**
+
+- `sb_pqrs`, `sb_wps`, `sb_welder_scopes` as specified, plus:
+  - on PQRs: the qualified process, joint type, material group and coupon thickness, and the report as an `Attachment`;
+  - on WPS: `approved_at` and `approved_by_id`;
+  - on welder scopes: `continuity_confirmed_by_id`;
+  - `sb_welder_continuity`, a log with one row per confirmation, so earlier confirmations are kept.
+- PQR codes are unique per tenant, and WPS `code` + `revision` too.
+- **WPS life cycle:** draft → approved → withdrawn.
+  - Approval needs a PQR **or** a class approval reference, which covers standard WPS without a yard PQR.
+  - Approving a revision withdraws the code's earlier approved revision, so each code has one current revision.
+  - Approved and withdrawn revisions are never edited; **New revision** copies one into a draft.
+  - Only drafts are deleted, and a PQR still behind a draft or approved WPS isn't deleted.
+- **When a welder may weld (`WeldingService::welderProblems`):**
+  - the qualification is not expired (expiring still counts);
+  - its scan is on file when the type requires one;
+  - its scope is recorded;
+  - continuity was confirmed within the last 6 months. It shows as "due" in the last 30 days.
+- **Confirm continuity:** dated today or an earlier date, never before the previous confirmation, and not for an expired certificate.
+- **Decision — strict scope matching:** a welder's scope or a WPS covers a weld only with the same ISO 4063 process, joint type (BW/FW) and ISO/TR 15608 group, with the thickness in range and the position listed. ISO 9606-1's wider qualification ranges (a BW test qualifying fillets, group 1.2 covering 1.1, …) depend on test details only the certificate states, so the coordinator records the scope **as stated on the certificate**. Automatic range expansion can be added later per standard.
+- Against a WPS, a welder's scope must match process, joint type and group, and overlap the thickness range and positions. Each weld is then checked exactly in Phase 3b.
+- **Pages:**
+  - **WPS register:** approve, withdraw, new revision, and a qualified-welders count per approved WPS;
+  - **PQR register:** with report upload;
+  - **Welders:** scope drawer, Confirm continuity, the approved WPS each welder may weld to, and tiles for may weld today, expiring in 30 days, continuity due and continuity overdue (the Phase 3 KPI).
+- **Demo data:** four PQRs and six WPS revisions (approved, withdrawn and draft). The 135 and 136 welders cover every state: in scope, certificate expiring, continuity lapsed, certificate expired, scan missing, continuity due. Nobody holds the SAW (121) panel-line qualification, so that WPS shows 0 qualified welders.
+
 ---
 
 ## 6. Phase 4 — outfitting and installation
@@ -1097,7 +1126,7 @@ The existing **Commercial shipyard** example company (`ShipyardDemoSeeder`) grow
 | 5 | Work packages excluded from `work_orders_all` | Yes, via a `where` on the shape, once the server-paginated list exists |
 | 6 | CAD and nesting software | Neutral CSV/Excel imports until chosen |
 | 7 | Units for weights | Tonnes for units and packages, kilograms for parts, consistently |
-| 8 | Class society and welding standard | Needed before Phase 3: decides qualification rules (ISO 9606-1 / ISO 15614-1 assumed) |
+| 8 | Class society and welding standard | **Decided (Phase 3a):** ISO 9606-1 for welders, ISO 15614-1 for PQRs, ISO 15609-1 for WPS, ISO 4063 processes, ISO/TR 15608 material groups, ISO 6947 positions. The class society is free text per PQR and WPS (the demo uses DNV). Scope matching is strict; see §5.5 |
 | 9 | Surveyor and owner access | Proposed: they log in with the limited roles in §5.2; alternative: the yard records their sign-off |
 | 10 | Numbering conventions | SFI for systems assumed; weld joint, zone, spool and cable numbers imported as given |
 | 11 | NDT sampling extension rule | Two extra joints per reject, same welder and WPS; configurable per project |

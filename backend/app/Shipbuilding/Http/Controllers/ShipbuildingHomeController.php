@@ -51,6 +51,15 @@ class ShipbuildingHomeController extends Controller
                 ],
             ],
             [
+                'title' => 'Welding and quality',
+                'description' => 'Welding procedures and the records they rest on, and which welders may weld to them today.',
+                'items' => [
+                    ['label' => 'Welders', 'href' => '/admin/shipbuilding/welders', 'icon' => 'flame-kindling'],
+                    ['label' => 'WPS register', 'href' => '/admin/shipbuilding/wps', 'icon' => 'file-cog'],
+                    ['label' => 'PQR register', 'href' => '/admin/shipbuilding/pqrs', 'icon' => 'file-check'],
+                ],
+            ],
+            [
                 'title' => 'Facilities',
                 'description' => 'Docks, berths, quays, assembly areas and cranes, and who has them booked when.',
                 'items' => [

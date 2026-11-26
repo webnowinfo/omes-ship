@@ -35,6 +35,7 @@ use App\Shipbuilding\Models\Facility;
 use App\Shipbuilding\Models\FacilityReservation;
 use App\Shipbuilding\Models\HullUnit;
 use App\Shipbuilding\Models\Part;
+use App\Shipbuilding\Models\Pqr;
 use App\Shipbuilding\Models\ProgressSnapshot;
 use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\QualificationType;
@@ -44,11 +45,14 @@ use App\Shipbuilding\Models\Trade;
 use App\Shipbuilding\Models\UnitLevel;
 use App\Shipbuilding\Models\Vessel;
 use App\Shipbuilding\Models\VesselType;
+use App\Shipbuilding\Models\WelderContinuity;
+use App\Shipbuilding\Models\WelderScope;
 use App\Shipbuilding\Models\WorkerProfile;
 use App\Shipbuilding\Models\WorkerQualification;
 use App\Shipbuilding\Models\WorkPackage;
 use App\Shipbuilding\Models\WorkPackageTradeHours;
 use App\Shipbuilding\Models\WpDependency;
+use App\Shipbuilding\Models\Wps;
 use App\Shipbuilding\Services\HullUnitService;
 use App\Shipbuilding\Services\ProgressService;
 use Illuminate\Database\Seeder;
@@ -124,6 +128,91 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedSteel();
         $this->seedNests();
         $this->seedErectionAndDrawings();
+        $this->seedWelding();
+    }
+
+    // ── Welding procedures and welder scopes (Shipbuilding Phase 3a) ─────────
+
+    /**
+     * The yard's PQRs and WPS, and what each welder's certificate covers.
+     *
+     *  - MAG (135) butt and fillet procedures for the block halls, FCAW (136)
+     *    for out-of-position work on the berth, SAW (121) for the panel line —
+     *    and a draft FCAW revision still being written. WPS-135-FW-01 went
+     *    through rev A before the current rev B.
+     *  - Adam welds within scope; Marek's MAG certificate is expiring and his
+     *    FCAW continuity has lapsed; Tomasz's certificate has expired; Paweł's
+     *    scan is missing; Jan's continuity is due within the month. Nobody
+     *    holds a SAW qualification, so the panel-line WPS shows no welders.
+     */
+    private function seedWelding(): void
+    {
+        $fcawWire = Material::where('code', 'MAT-WIRE-FCAW')->value('id');
+        $sawWire = Material::where('code', 'MAT-WIRE-SAW')->value('id');
+        $approver = User::orderBy('id')->first();
+
+        $pqrs = [];
+        foreach ([
+            'PQR-135-BW-12' => ['135', 'BW', 12, 400, 'DNV, surveyor K. Larsen'],
+            'PQR-135-FW-10' => ['135', 'FW', 10, 380, 'DNV, surveyor K. Larsen'],
+            'PQR-136-BW-15' => ['136', 'BW', 15, 300, 'DNV, surveyor M. Berg'],
+            'PQR-121-BW-20' => ['121', 'BW', 20, 520, 'DNV, surveyor K. Larsen'],
+        ] as $code => [$process, $joint, $t, $daysAgo, $witness]) {
+            $pqrs[$code] = Pqr::updateOrCreate(['code' => $code], [
+                'standard' => 'ISO 15614-1', 'process' => $process, 'joint_type' => $joint, 'material_group' => '1.2',
+                'thickness_mm' => $t, 'tested_at' => now()->subDays($daysAgo)->toDateString(), 'witnessed_by' => $witness,
+            ]);
+        }
+
+        // code, rev, status, pqr, process, joint, t min–max, positions, consumable classification, stock item, gas, preheat, interpass, heat input
+        foreach ([
+            ['WPS-135-BW-01', 'A', 'approved', 'PQR-135-BW-12', '135', 'BW', 3, 24, ['PA', 'PC', 'PF'], 'ISO 14341-A G 46 4 M21 3Si1', null, 'M21 (Ar + 18 % CO2)', 10, 250, [0.6, 1.8]],
+            ['WPS-135-FW-01', 'A', 'withdrawn', 'PQR-135-FW-10', '135', 'FW', 3, 20, ['PA', 'PB'], 'ISO 14341-A G 46 4 M21 3Si1', null, 'M21 (Ar + 18 % CO2)', 10, 250, [0.6, 1.6]],
+            ['WPS-135-FW-01', 'B', 'approved', 'PQR-135-FW-10', '135', 'FW', 3, 40, ['PA', 'PB', 'PD', 'PF'], 'ISO 14341-A G 46 4 M21 3Si1', null, 'M21 (Ar + 18 % CO2)', 10, 250, [0.6, 1.8]],
+            ['WPS-136-BW-01', 'A', 'approved', 'PQR-136-BW-15', '136', 'BW', 6, 30, ['PA', 'PC', 'PE', 'PF'], 'ISO 17632-A T 46 3 P M21 1 H5', $fcawWire, 'M21 (Ar + 18 % CO2)', 20, 250, [0.8, 2.2]],
+            ['WPS-136-BW-02', 'A', 'draft', null, '136', 'BW', 10, 40, ['PA', 'PF'], 'ISO 17632-A T 46 3 P C1 1 H5', $fcawWire, 'C1 (CO2)', 50, 250, [1.0, 2.5]],
+            ['WPS-121-BW-01', 'A', 'approved', 'PQR-121-BW-20', '121', 'BW', 8, 30, ['PA'], 'ISO 14171-A S 46 3 AB S2', $sawWire, null, 10, 250, [1.5, 4.0]],
+        ] as [$code, $rev, $status, $pqr, $process, $joint, $min, $max, $positions, $class, $stock, $gas, $preheat, $interpass, [$hiMin, $hiMax]]) {
+            $wps = Wps::firstOrNew(['code' => $code, 'revision' => $rev]);
+            $wps->fill([
+                'pqr_id' => $pqr ? $pqrs[$pqr]->id : null, 'standard' => 'ISO 15609-1', 'process' => $process, 'joint_type' => $joint, 'material_group' => '1.2',
+                'thickness_min_mm' => $min, 'thickness_max_mm' => $max, 'positions' => $positions, 'consumable_classification' => $class,
+                'consumable_material_id' => $stock, 'shielding_gas' => $gas, 'preheat_min_c' => $preheat, 'interpass_max_c' => $interpass,
+                'heat_input_min' => $hiMin, 'heat_input_max' => $hiMax, 'class_approval' => $status === 'draft' ? null : 'DNV WPS approval '.$code,
+            ]);
+            $wps->forceFill([
+                'status' => $status,
+                'approved_at' => $status === 'draft' ? null : now()->subDays($rev === 'A' ? 380 : 120),
+                'approved_by_id' => $status === 'draft' ? null : $approver?->id,
+            ])->save();
+        }
+
+        // worker code => [qualification type, joint, t min–max, positions, continuity confirmed days ago]
+        foreach ([
+            'SY-W-001' => ['WELD_9606_135', 'BW', 3, 30, ['PA', 'PC', 'PF'], 60],
+            'SY-W-002' => ['WELD_9606_135', 'FW', 3, 999, ['PA', 'PB', 'PD', 'PF'], 100],
+            'SY-W-002b' => ['WELD_9606_136', 'BW', 3, 40, ['PA', 'PC', 'PE', 'PF'], 215],
+            'SY-W-003' => ['WELD_9606_136', 'BW', 3, 30, ['PA', 'PF'], 150],
+            'SY-W-004' => ['WELD_9606_135', 'BW', 3, 30, ['PA', 'PC'], 40],
+            'SY-W-005' => ['WELD_9606_135', 'BW', 3, 30, ['PA', 'PC', 'PF'], 165],
+        ] as $key => [$typeCode, $joint, $min, $max, $positions, $continuityDays]) {
+            $worker = Worker::where('code', substr($key, 0, 8))->first();
+            $type = QualificationType::where('code', $typeCode)->first();
+            $qualification = $worker && $type ? WorkerQualification::where('worker_id', $worker->id)->where('qualification_type_id', $type->id)->first() : null;
+            if (! $qualification) {
+                continue;
+            }
+            $on = now()->subDays($continuityDays)->toDateString();
+            $scope = WelderScope::updateOrCreate(['worker_qualification_id' => $qualification->id], [
+                'standard' => 'ISO 9606-1', 'process' => substr($typeCode, -3), 'joint_type' => $joint, 'material_group' => '1.2',
+                'thickness_min_mm' => $min, 'thickness_max_mm' => $max, 'positions' => $positions, 'last_continuity_at' => $on,
+            ]);
+            $scope->forceFill(['continuity_confirmed_by_id' => $approver?->id])->save();
+            // Matched by date: the column may hold a time part depending on the driver.
+            if (! WelderContinuity::where('welder_scope_id', $scope->id)->whereDate('confirmed_on', $on)->exists()) {
+                WelderContinuity::create(['welder_scope_id' => $scope->id, 'confirmed_on' => $on, 'confirmed_by_id' => $approver?->id, 'note' => 'Welding coordinator review']);
+            }
+        }
     }
 
     // ── Erection sequence and drawing register (Shipbuilding Phase 2B-d) ─────

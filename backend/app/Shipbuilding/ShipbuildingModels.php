@@ -32,5 +32,7 @@ final class ShipbuildingModels
         'sb_nest_parts' => Models\NestPart::class,
         'sb_remnants' => Models\Remnant::class,
         'sb_drawings' => Models\Drawing::class,
+        'sb_pqrs' => Models\Pqr::class,
+        'sb_wps' => Models\Wps::class,
     ];
 }

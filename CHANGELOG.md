@@ -17,6 +17,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Welding procedures and welder qualification (Shipbuilding Phase 3a).**
+  - **WPS register:** revisions go draft → approved → withdrawn, and approving one
+    withdraws the earlier revision. Approval needs a PQR or a class approval, and
+    each approved WPS shows how many welders may weld to it today.
+  - **PQR register:** procedure qualification records, with their reports.
+  - **Welders page:** what each welding certificate covers, its expiry, and its
+    six-monthly continuity (ISO 9606-1), with "Confirm continuity". A welder may
+    weld only while the certificate is in date, its scan is on file, its scope is
+    recorded and continuity is confirmed.
+  - **Demo data:** procedures and welders covering each of these states.
 - **Steel traceability, erection sequence, drawing register and production figures (Shipbuilding Phase 2B-d).**
   - **Steel traceability:** traces a heat or plate forward to the hull units that
     contain it, or a unit or part backward to every heat and certificate in it. Each
