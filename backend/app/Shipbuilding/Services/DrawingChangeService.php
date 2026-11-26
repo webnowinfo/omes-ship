@@ -3,10 +3,7 @@
 namespace App\Shipbuilding\Services;
 
 use App\Models\Issue;
-use App\Models\IssueType;
 use App\Models\User;
-use App\Models\WorkOrder;
-use App\Services\IssueService;
 use App\Shipbuilding\Models\Drawing;
 use App\Shipbuilding\Models\HullUnit;
 use App\Shipbuilding\Models\Part;
@@ -33,7 +30,7 @@ class DrawingChangeService
 {
     public const ISSUE_TYPE = 'DRAWING_REV';
 
-    public function __construct(private IssueService $issues) {}
+    public function __construct(private PackageIssues $packageIssues) {}
 
     /** @return array{flagged: int, issues: int} */
     public function release(Drawing $drawing, User $by): array
@@ -87,43 +84,22 @@ class DrawingChangeService
         $part->forceFill(['drawing_revision' => $part->revision_flag_rev])->save(); // the saving hook clears the flag
     }
 
-    /** The unit's earliest open work package, or the nearest unit above it that has one. */
     private function openPackage(HullUnit $unit): ?WorkPackage
     {
-        $ids = array_reverse(array_map('intval', array_filter(explode('/', trim($unit->path, '/')))));
-        foreach ($ids as $id) {
-            $package = WorkPackage::query()
-                ->join('work_orders', 'work_orders.id', '=', 'sb_work_packages.work_order_id')
-                ->where('sb_work_packages.hull_unit_id', $id)
-                ->whereNotIn('work_orders.status', [WorkOrder::STATUS_DONE, WorkOrder::STATUS_CANCELLED, WorkOrder::STATUS_REJECTED])
-                ->orderBy('work_orders.planned_start_at')
-                ->select('sb_work_packages.*')
-                ->first();
-            if ($package) {
-                return $package;
-            }
-        }
-
-        return null;
+        return $this->packageIssues->openPackage($unit);
     }
 
     /** @param Collection<int, Part> $parts */
     private function raise(Drawing $drawing, HullUnit $unit, WorkPackage $package, Collection $parts, User $by): Issue
     {
-        $type = IssueType::firstOrCreate(['code' => self::ISSUE_TYPE], [
-            'name' => 'Drawing Revision Conflict', 'severity' => 'HIGH', 'is_blocking' => true, 'is_active' => true,
-        ]);
-
-        return $this->issues->createIssue([
-            'work_order_id' => $package->work_order_id,
-            'issue_type_id' => $type->id,
-            'title' => __('Drawing :drawing rev :rev released: :n parts of :unit already cut', [
+        return $this->packageIssues->raise(self::ISSUE_TYPE, $package,
+            __('Drawing :drawing rev :rev released: :n parts of :unit already cut', [
                 'drawing' => $drawing->drawing_no, 'rev' => $drawing->revision, 'n' => $parts->count(), 'unit' => $unit->code,
             ]),
-            'description' => __('Check each part against the new revision: modify or scrap it, or confirm it is unchanged on the Parts page. Parts: :parts', [
+            __('Check each part against the new revision: modify or scrap it, or confirm it is unchanged on the Parts page. Parts: :parts', [
                 'parts' => $parts->pluck('part_no')->sort(SORT_NATURAL)->implode(', '),
             ]),
-            'reported_by_id' => $by->id,
-        ]);
+            $by,
+        );
     }
 }

@@ -103,7 +103,7 @@ class ShipyardDemoSeederTest extends TestCase
         $this->seed(ShipyardDemoSeeder::class);
         $contexts = ShipyardDemoSeeder::issueContexts();
 
-        $issues = Issue::with('workOrder.productType')->get();
+        $issues = Issue::with('workOrder.productType')->whereIn('title', array_keys($contexts))->get(); // shipbuilding phases raise their own (weld defects, …)
         $this->assertCount(count($contexts), $issues);
 
         foreach ($issues as $issue) {
@@ -369,6 +369,27 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertNotSame([], $welding->scopeVsWps($adam, $wps->where('code', 'WPS-121-BW-01')->first()));
     }
 
+    public function test_the_double_bottom_has_a_weld_map_with_records_and_a_repair(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+        $project = Project::where('code', 'NB-119')->firstOrFail();
+        $joints = \App\Shipbuilding\Models\WeldJoint::where('project_id', $project->id)->get()->keyBy('joint_no');
+
+        $this->assertCount(15, $joints);
+        $this->assertSame('vt_accepted', $joints['W-210-02-B1']->status);
+        $this->assertSame('vt_accepted', $joints['W-210-03-B1']->status, 'repaired and accepted again');
+        $this->assertSame(1, $joints['W-210-03-B1']->repair_count);
+        $this->assertTrue(\App\Shipbuilding\Models\WeldRecord::where('weld_joint_id', $joints['W-210-03-B1']->id)->where('is_repair', true)->exists());
+        $this->assertTrue(\App\Models\Issue::where('title', 'like', '%W-210-03-B1%')->exists());
+
+        // The 15 mm bottom shell waits: nobody may weld the 136 FCAW WPS today.
+        $this->assertSame('fitted', $joints['W-210-01-B1']->status);
+        $marek = \App\Models\Worker::where('code', 'SY-W-002')->firstOrFail();
+        $this->assertCount(0, app(\App\Shipbuilding\Services\WeldRecordService::class)->wpsOptions($joints['W-210-01-B1'], $marek));
+        $adam = \App\Models\Worker::where('code', 'SY-W-001')->firstOrFail();
+        $this->assertCount(1, app(\App\Shipbuilding\Services\WeldRecordService::class)->wpsOptions($joints['W-210-02-B3'], $adam));
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);
@@ -416,6 +437,8 @@ class ShipyardDemoSeederTest extends TestCase
             'pqrs' => DB::table('sb_pqrs')->count(),
             'welder_scopes' => DB::table('sb_welder_scopes')->count(),
             'continuity_log' => DB::table('sb_welder_continuity')->count(),
+            'weld_joints' => DB::table('sb_weld_joints')->count(),
+            'weld_records' => DB::table('sb_weld_records')->count(),
         ];
     }
 }

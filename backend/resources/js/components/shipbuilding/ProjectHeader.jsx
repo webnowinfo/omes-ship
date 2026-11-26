@@ -10,6 +10,7 @@ const TABS = [
     { key: 'hull', label: 'Hull', href: (id) => `/admin/shipbuilding/projects/${id}/hull` },
     { key: 'parts', label: 'Parts', href: (id) => `/admin/shipbuilding/projects/${id}/parts` },
     { key: 'nests', label: 'Nests', href: (id) => `/admin/shipbuilding/projects/${id}/nests` },
+    { key: 'welds', label: 'Weld map', href: (id) => `/admin/shipbuilding/projects/${id}/welds` },
     { key: 'erection', label: 'Erection', href: (id) => `/admin/shipbuilding/projects/${id}/erection` },
     { key: 'drawings', label: 'Drawings', href: (id) => `/admin/shipbuilding/projects/${id}/drawings` },
     { key: 'production', label: 'Production', href: (id) => `/admin/shipbuilding/projects/${id}/production` },

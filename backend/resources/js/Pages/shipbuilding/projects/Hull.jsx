@@ -195,6 +195,8 @@ export default function HullExplorer() {
                             )}
                             <p className="text-[13px] mb-4">
                                 <Link href={`/admin/shipbuilding/traceability?type=unit&project=${project.id}&q=${encodeURIComponent(detail.code)}`} className="text-om-ink underline">{__('Steel certificates')}</Link>
+                                {' · '}
+                                <Link href={`/admin/shipbuilding/projects/${project.id}/welds?unit=${detail.id}`} className="text-om-ink underline">{__('Weld map')}</Link>
                             </p>
                             <h3 className="text-[13.5px] font-semibold text-om-ink mb-1">{__('Work packages')}</h3>
                             {detail.work_packages.length === 0

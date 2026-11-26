@@ -89,6 +89,18 @@ export default function Welders() {
         },
     ];
 
+    columns.push({
+        key: 'repair_rate_pct',
+        label: __('Repair rate'),
+        filter: 'number',
+        render: (r) => (r.joints_welded === 0 ? '—' : (
+            <span className={`text-[12.5px] ${r.repair_rate_pct > 5 ? 'text-om-pending font-medium' : ''}`}>
+                {`${Number(r.repair_rate_pct).toLocaleString()} %`}
+                <div className="text-om-muted">{__(':rejected of :joints joints', { rejected: r.joints_rejected, joints: r.joints_welded })}{r.repair_rate_length_pct !== null && ` · ${Number(r.repair_rate_length_pct).toLocaleString()} % ${__('by length')}`}</div>
+            </span>
+        )),
+    });
+
     const actions = (r) => [
         ...(r.scope && r.qualification_status !== 'expired' ? [{
             label: __('Confirm continuity'),

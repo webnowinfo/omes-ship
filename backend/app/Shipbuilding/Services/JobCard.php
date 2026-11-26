@@ -3,6 +3,8 @@
 namespace App\Shipbuilding\Services;
 
 use App\Shipbuilding\Http\Controllers\WorkPackageController;
+use App\Shipbuilding\Models\HullUnit;
+use App\Shipbuilding\Models\WeldJoint;
 use App\Shipbuilding\Models\WorkPackage;
 
 /**
@@ -35,8 +37,27 @@ class JobCard
                 __(WorkPackage::STAGE_LABELS[$package->stage] ?? $package->stage),
                 __(WorkPackage::DISCIPLINE_LABELS[$package->discipline] ?? $package->discipline),
                 $package->project->name,
+                self::welds($package),
             ])),
         ];
+    }
+
+    /** The weld state of the package's unit (and everything under it), when it has joints. */
+    private static function welds(WorkPackage $package): ?string
+    {
+        $unit = $package->hull_unit_id ? HullUnit::find($package->hull_unit_id) : null;
+        if (! $unit) {
+            return null;
+        }
+        $counts = WeldJoint::whereIn('hull_unit_id', HullUnit::inSubtreeOf($unit)->select('id'))->selectRaw('status, COUNT(*) AS n')->groupBy('status')->pluck('n', 'status');
+        $total = (int) $counts->sum();
+        if ($total === 0) {
+            return null;
+        }
+        $done = (int) $counts->only(['welded', 'vt_accepted', 'ndt_pending', 'accepted'])->sum();
+
+        return trim(__('Welds of :unit: :done of :total welded', ['unit' => $unit->code, 'done' => $done, 'total' => $total])
+            .(($counts['repair'] ?? 0) > 0 ? ', '.__(':n in repair', ['n' => $counts['repair']]) : ''));
     }
 
     private static function hours(float $hours): string

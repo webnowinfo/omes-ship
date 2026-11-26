@@ -34,5 +34,7 @@ final class ShipbuildingModels
         'sb_drawings' => Models\Drawing::class,
         'sb_pqrs' => Models\Pqr::class,
         'sb_wps' => Models\Wps::class,
+        'sb_weld_joints' => Models\WeldJoint::class,
+        'sb_weld_records' => Models\WeldRecord::class,
     ];
 }

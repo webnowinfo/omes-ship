@@ -17,6 +17,19 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Weld map, weld records and the weld station (Shipbuilding Phase 3b).**
+  - **Weld map tab:** each project's weld joints by hull unit, with type, thickness,
+    position, WPS and required NDT. Material group and thickness come from the parts
+    when they aren't entered, and the weld list imports under *Admin → Import*.
+  - **Weld station:** scan the joint, scan the welder's badge, pick a WPS (only the
+    ones that welder may use on that joint are offered), scan the consumable lot.
+  - **The check:** a weld is refused, with the reason, when the WPS doesn't cover the
+    joint, the welder's qualification is expired, lapsed or out of scope, or the
+    consumable lot is on hold or the wrong wire.
+  - **Visual inspection:** a rejection sends the joint to repair and blocks its work
+    package with a weld-defect issue.
+  - **Welders page:** shows each welder's repair rate.
+  - **Job card:** shows the weld progress of the package's unit.
 - **Welding procedures and welder qualification (Shipbuilding Phase 3a).**
   - **WPS register:** revisions go draft → approved → withdrawn, and approving one
     withdraws the earlier revision. Approval needs a PQR or a class approval, and

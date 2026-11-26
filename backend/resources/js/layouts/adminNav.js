@@ -266,6 +266,7 @@ export const ADMIN_GROUPS = [
             { label: 'Hull breakdown levels', href: '/admin/shipbuilding/unit-levels', match: ['/admin/shipbuilding/unit-levels'], tab: 'shipbuilding', lucide: 'layers' },
             { label: 'Facility planner', href: '/admin/shipbuilding/facility-planner', match: ['/admin/shipbuilding/facility-planner'], tab: 'shipbuilding', lucide: 'calendar-range' },
             { label: 'Facilities', href: '/admin/shipbuilding/facilities', match: ['/admin/shipbuilding/facilities'], tab: 'shipbuilding', lucide: 'warehouse' },
+            { label: 'Weld station', href: '/admin/shipbuilding/weld-station', match: ['/admin/shipbuilding/weld-station'], tab: 'shipbuilding', lucide: 'flame' },
             { label: 'Welders', href: '/admin/shipbuilding/welders', match: ['/admin/shipbuilding/welders'], tab: 'shipbuilding', lucide: 'flame-kindling' },
             { label: 'WPS register', href: '/admin/shipbuilding/wps', match: ['/admin/shipbuilding/wps'], tab: 'shipbuilding', lucide: 'file-cog' },
             { label: 'PQR register', href: '/admin/shipbuilding/pqrs', match: ['/admin/shipbuilding/pqrs'], tab: 'shipbuilding', lucide: 'file-check' },

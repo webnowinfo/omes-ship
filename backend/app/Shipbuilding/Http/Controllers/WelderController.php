@@ -36,9 +36,22 @@ class WelderController extends Controller
             ->sortBy(fn ($q) => $q->worker?->name)
             ->values();
         $profiles = WorkerProfile::with(['trade:id,name', 'contractor:id,name'])->whereIn('worker_id', $rows->pluck('worker_id'))->get()->keyBy('worker_id');
+        // Repair rate per qualification (§5.4): of the joints first welded under it, how many were rejected — by count and by length.
+        $repairs = \Illuminate\Support\Facades\DB::table('sb_weld_records')
+            ->join('sb_weld_joints', 'sb_weld_joints.id', '=', 'sb_weld_records.weld_joint_id')
+            ->whereNull('sb_weld_records.deleted_at')->whereNull('sb_weld_joints.deleted_at')
+            ->where('sb_weld_records.is_repair', false)
+            ->whereIn('sb_weld_records.worker_qualification_id', $rows->pluck('id'))
+            ->groupBy('sb_weld_records.worker_qualification_id')
+            ->selectRaw('sb_weld_records.worker_qualification_id AS id, COUNT(DISTINCT sb_weld_joints.id) AS joints')
+            ->selectRaw('COUNT(DISTINCT CASE WHEN sb_weld_joints.repair_count > 0 THEN sb_weld_joints.id END) AS rejected')
+            ->selectRaw('COALESCE(SUM(COALESCE(sb_weld_records.length_mm, sb_weld_joints.length_mm)), 0) AS length')
+            ->selectRaw('COALESCE(SUM(CASE WHEN sb_weld_joints.repair_count > 0 THEN COALESCE(sb_weld_records.length_mm, sb_weld_joints.length_mm) END), 0) AS rejected_length')
+            ->get()->keyBy('id');
         $rows = $rows
-            ->map(function (WorkerQualification $q) use ($today, $approved, $profiles) {
+            ->map(function (WorkerQualification $q) use ($today, $approved, $profiles, $repairs) {
                 $profile = $profiles[$q->worker_id] ?? null;
+                $stats = $repairs[$q->id] ?? null;
                 $scope = $q->welderScope;
                 $problems = $this->welding->welderProblems($q, $today);
 
@@ -62,6 +75,10 @@ class WelderController extends Controller
                     'wps' => $scope && $problems === []
                         ? $approved->filter(fn (Wps $w) => $this->welding->scopeVsWps($scope, $w) === [])->map(fn (Wps $w) => $w->label())->values()
                         : [],
+                    'joints_welded' => (int) ($stats->joints ?? 0),
+                    'joints_rejected' => (int) ($stats->rejected ?? 0),
+                    'repair_rate_pct' => $stats && $stats->joints > 0 ? round(100 * $stats->rejected / $stats->joints, 1) : null,
+                    'repair_rate_length_pct' => $stats && (float) $stats->length > 0 ? round(100 * (float) $stats->rejected_length / (float) $stats->length, 1) : null,
                 ];
             });
 

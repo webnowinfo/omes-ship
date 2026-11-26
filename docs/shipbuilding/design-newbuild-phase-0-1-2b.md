@@ -887,6 +887,35 @@ Per party (`sb_inspection_request_parties`): `party` (`yard_qc`, `owner`, `class
   - **Welders:** scope drawer, Confirm continuity, the approved WPS each welder may weld to, and tiles for may weld today, expiring in 30 days, continuity due and continuity overdue (the Phase 3 KPI).
 - **Demo data:** four PQRs and six WPS revisions (approved, withdrawn and draft). The 135 and 136 welders cover every state: in scope, certificate expiring, continuity lapsed, certificate expired, scan missing, continuity due. Nobody holds the SAW (121) panel-line qualification, so that WPS shows 0 qualified welders.
 
+**Phase 3b — weld map, weld records with the qualification check**
+
+- `sb_weld_joints` and `sb_weld_records` as specified, plus:
+  - joints: `material_group`, `fitted_at`, `accepted_at`;
+  - records: `worker_qualification_id`, the qualification the weld was made under.
+- `spool_id` is added with the spools in Phase 4. Joint numbers are unique per project.
+- **Derived values:**
+  - **Material group:** entered, or the higher ISO/TR 15608 group of the two parts' steel grades. `SteelSpec::GRADE_GROUPS` maps the grades: A/B/D/E and S235 → 1.1, AH/DH/EH/FH32–36 and S355 → 1.2, …40 → 1.3.
+  - **Thickness:** entered, or the thinner part.
+  - **NDT requirements:** a list of `{method, extent_pct}`. Forms and imports write them as `UT 10, VT 100`.
+- **Joint life cycle:** planned → fitted → welded → VT accepted (`vt_accepted` when NDT is still due, `accepted` when only VT is required). VT rejected → `repair`, `repair_count` + 1, and a blocking `WELD_DEFECT` issue on the unit's open work package. A repair weld (`is_repair`) takes the joint back to welded.
+- **The check (`WeldRecordService::check`, also run in `WeldRecordRequest::after`, so a refusal is a 422 naming the field):** the weld is refused when
+  - the joint isn't fitted, or is already examined;
+  - the WPS isn't approved, isn't the joint's WPS code, or doesn't cover the joint's type, group, thickness or position;
+  - none of the welder's qualifications is valid today **and** covers the WPS process and the joint (each qualification's reasons are named);
+  - the consumable lot isn't released, has expired, or isn't the WPS's stock item. A lot is required when the WPS names one;
+  - the measured preheat is below the WPS minimum.
+- A record entered by mistake is removed only while the joint isn't examined. The joint returns to repair, fitted or welded to match the remaining records.
+- `PackageIssues` is the shared helper for "a blocking issue on the unit's open work package". It now also backs the 2B-d drawing change and the later NDT, dimensional and hold-point issues.
+- **Changed from the plan:** "Record weld" is a **Weld station** page in the shipbuilding area rather than a field on the core operator screen.
+  - It works in four steps: scan the joint (or open it from the weld map), scan the badge (`badge_no` or worker code), pick from the WPS the welder may use on that joint (only valid ones are offered; with none, it says why), then scan the lot.
+  - The operator job card shows the weld state of the package's unit: "Welds of B210: 6 of 15 welded, 1 in repair".
+- **Weld map:** a project tab, also `/hull-units/{unit}/welds`. It's server-paginated with a subtree filter, and offers mark fitted, record weld, VT accept/reject (with the ISO 6520-1 imperfection), records per joint, and a weld list import (`WeldJointImporter`).
+- **Welders page:** repair rate per qualification, by joints and by length (the Phase 3 KPI per welder).
+- **Demo data:** B210's three panels have 15 joints, recorded through the real check:
+  - Adam welds the 12 mm butts and Marek the fillets;
+  - the 15 mm bottom-shell butts need 136 FCAW, which nobody may weld today, so they wait fitted;
+  - W-210-03-B1 failed VT (undercut), blocked the B210 package, and was repaired and accepted again.
+
 ---
 
 ## 6. Phase 4 — outfitting and installation

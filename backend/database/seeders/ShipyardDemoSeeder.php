@@ -129,6 +129,94 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedNests();
         $this->seedErectionAndDrawings();
         $this->seedWelding();
+        $this->seedWelds();
+    }
+
+    // ── Weld map and weld records (Shipbuilding Phase 3b) ────────────────────
+
+    /**
+     * NB-119's double bottom B210 on the weld map: per panel, the plate butts
+     * (BW, UT 10 % + VT) and the stiffener fillets (FW, MT 10 % + VT).
+     *
+     * The records go through WeldRecordService, so each passes the real
+     * qualification check: Adam welds the 12 mm butts (135 BW), Marek the
+     * fillets (135 FW, his certificate expiring but valid). The 15 mm bottom
+     * shell butts need the 136 FCAW procedure, and nobody may weld it today
+     * (Marek's continuity lapsed, Tomasz's certificate expired) — so they wait
+     * fitted, and the weld station says why. W-210-03-B1 failed VT (undercut),
+     * blocked the B210 package and was repaired.
+     */
+    private function seedWelds(): void
+    {
+        $project = Project::where('code', 'NB-119')->first();
+        if (! $project || \App\Shipbuilding\Models\WeldJoint::where('project_id', $project->id)->exists()) {
+            return;
+        }
+        $service = app(\App\Shipbuilding\Services\WeldRecordService::class);
+        $user = User::orderBy('id')->first();
+        $wps = fn (string $code) => Wps::where('code', $code)->where('status', 'approved')->value('id');
+        $part = fn (string $no) => Part::where('project_id', $project->id)->where('part_no', $no)->value('id');
+        $worker = fn (string $code) => Worker::where('code', $code)->value('id');
+
+        $joints = [];
+        foreach (['01', '02', '03'] as $n) {
+            $panel = HullUnit::where('project_id', $project->id)->where('code', "P210-{$n}")->first();
+            if (! $panel) {
+                continue;
+            }
+            foreach ([1, 2, 3] as $i) {
+                $joints["W-210-{$n}-B{$i}"] = \App\Shipbuilding\Models\WeldJoint::create([
+                    'project_id' => $project->id, 'hull_unit_id' => $panel->id, 'joint_no' => "W-210-{$n}-B{$i}", 'joint_type' => 'BW',
+                    'drawing_no' => "H-210-{$n}", 'drawing_revision' => 'C',
+                    'part_a_id' => $part(sprintf('210-%s-%03d', $n, $i)), 'part_b_id' => $part(sprintf('210-%s-%03d', $n, $i + 1)),
+                    'length_mm' => 6000, 'position' => 'PA', 'wps_id' => $wps($n === '01' ? 'WPS-136-BW-01' : 'WPS-135-BW-01'),
+                    'ndt_requirements' => [['method' => 'UT', 'extent_pct' => 10], ['method' => 'VT', 'extent_pct' => 100]],
+                ]);
+            }
+            foreach ([1, 2] as $i) {
+                $joints["W-210-{$n}-F{$i}"] = \App\Shipbuilding\Models\WeldJoint::create([
+                    'project_id' => $project->id, 'hull_unit_id' => $panel->id, 'joint_no' => "W-210-{$n}-F{$i}", 'joint_type' => 'FW',
+                    'drawing_no' => "H-210-{$n}", 'drawing_revision' => 'C',
+                    'part_a_id' => $part(sprintf('210-%s-%03d', $n, $i)), 'part_b_id' => $part(sprintf('210-%s-%03d', $n, $i + 4)),
+                    'thickness_mm' => 10, 'length_mm' => 5400, 'position' => 'PB', 'wps_id' => $wps('WPS-135-FW-01'),
+                    'ndt_requirements' => [['method' => 'MT', 'extent_pct' => 10], ['method' => 'VT', 'extent_pct' => 100]],
+                ]);
+            }
+        }
+
+        // [joint, welder, days ago, VT result]
+        $weld = function (string $no, string $welder, int $daysAgo, ?string $vt = 'accept') use ($joints, $service, $user, $worker) {
+            $joint = $joints[$no] ?? null;
+            if (! $joint) {
+                return;
+            }
+            if ($joint->status === 'planned') {
+                $service->markFitted($joint);
+            }
+            $record = $service->record($joint, ['worker_id' => $worker($welder), 'wps_id' => $joint->wps_id, 'preheat_measured_c' => 15], $user);
+            $at = now()->subDays($daysAgo)->setTime(10, 0);
+            $record->forceFill(['welded_at' => $at])->save();
+            $joint->forceFill(['fitted_at' => $at->copy()->subDay()])->save();
+            if ($vt === 'accept') {
+                $service->acceptVisual($joint);
+            } elseif ($vt) {
+                $service->rejectVisual($joint, $vt, $user);
+            }
+        };
+
+        $weld('W-210-02-B1', 'SY-W-001', 9);
+        $weld('W-210-02-B2', 'SY-W-001', 8);
+        $weld('W-210-03-B1', 'SY-W-001', 7, '5011 undercut 300–450 mm from the aft end');
+        $weld('W-210-03-B1', 'SY-W-001', 5);
+        $weld('W-210-03-B2', 'SY-W-001', 4, null);
+        $weld('W-210-02-F1', 'SY-W-002', 6);
+        $weld('W-210-02-F2', 'SY-W-002', 6);
+        $weld('W-210-03-F1', 'SY-W-002', 3, null);
+        foreach (['W-210-01-B1', 'W-210-01-B2', 'W-210-02-B3', 'W-210-03-F2'] as $no) {
+            if (isset($joints[$no])) {
+                $service->markFitted($joints[$no]);
+            }
+        }
     }
 
     // ── Welding procedures and welder scopes (Shipbuilding Phase 3a) ─────────

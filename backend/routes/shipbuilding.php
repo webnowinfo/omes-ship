@@ -22,8 +22,10 @@ use App\Shipbuilding\Http\Controllers\TradeHoursController;
 use App\Shipbuilding\Http\Controllers\UnitLevelController;
 use App\Shipbuilding\Http\Controllers\VesselController;
 use App\Shipbuilding\Http\Controllers\VesselTypeController;
+use App\Shipbuilding\Http\Controllers\WeldController;
 use App\Shipbuilding\Http\Controllers\WelderController;
 use App\Shipbuilding\Http\Controllers\WeldingProcedureController;
+use App\Shipbuilding\Http\Controllers\WeldStationController;
 use App\Shipbuilding\Http\Controllers\WorkerQualificationController;
 use App\Shipbuilding\Http\Controllers\WorkforceController;
 use App\Shipbuilding\Http\Controllers\WorkPackageController;
@@ -187,3 +189,21 @@ Route::get('pqrs/{pqr}/report', [WeldingProcedureController::class, 'downloadRep
 Route::get('welders', [WelderController::class, 'index'])->name('welders.index');
 Route::put('welders/{qualification}', [WelderController::class, 'updateScope'])->name('welders.scope.update');
 Route::post('welders/{qualification}/continuity', [WelderController::class, 'confirmContinuity'])->name('welders.continuity.store');
+
+// Phase 3b — weld map, weld records with the qualification check, weld station.
+Route::get('projects/{project}/welds', [WeldController::class, 'index'])->name('projects.welds.index');
+Route::get('projects/{project}/welds/rows', [WeldController::class, 'rows'])->name('projects.welds.rows');
+Route::post('projects/{project}/welds', [WeldController::class, 'store'])->name('projects.welds.store');
+Route::get('hull-units/{hull_unit}/welds', [WeldController::class, 'forUnit'])->name('hull-units.welds');
+Route::put('weld-joints/{weld_joint}', [WeldController::class, 'update'])->name('weld-joints.update');
+Route::delete('weld-joints/{weld_joint}', [WeldController::class, 'destroy'])->name('weld-joints.destroy');
+Route::post('weld-joints/{weld_joint}/fitted', [WeldController::class, 'fitted'])->name('weld-joints.fitted');
+Route::post('weld-joints/{weld_joint}/vt-accept', [WeldController::class, 'acceptVisual'])->name('weld-joints.vt-accept');
+Route::post('weld-joints/{weld_joint}/vt-reject', [WeldController::class, 'rejectVisual'])->name('weld-joints.vt-reject');
+Route::get('weld-joints/{weld_joint}/records', [WeldController::class, 'records'])->name('weld-joints.records.index');
+Route::post('weld-joints/{weld_joint}/records', [WeldController::class, 'storeRecord'])->name('weld-joints.records.store');
+Route::delete('weld-records/{weld_record}', [WeldController::class, 'destroyRecord'])->name('weld-records.destroy');
+Route::get('weld-station', [WeldStationController::class, 'index'])->name('weld-station.index');
+Route::get('weld-station/joint', [WeldStationController::class, 'joint'])->name('weld-station.joint');
+Route::get('weld-station/worker', [WeldStationController::class, 'worker'])->name('weld-station.worker');
+Route::post('weld-station/joints/{weld_joint}/options', [WeldStationController::class, 'options'])->name('weld-station.options');

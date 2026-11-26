@@ -24,6 +24,22 @@ class SteelSpec extends Model
     /** EN 10204 inspection documents, weakest first. */
     public const CERTIFICATES = ['2.2', '3.1', '3.2'];
 
+    /**
+     * ISO/TR 15608 group of the common hull and piping grades: normal-strength
+     * ship steel and S235 / P235 are group 1.1 (ReH ≤ 275 MPa), higher-strength
+     * ship steel and S355 group 1.2 (275–360 MPa), extra-high-strength 1.3.
+     */
+    public const GRADE_GROUPS = [
+        'A' => '1.1', 'B' => '1.1', 'D' => '1.1', 'E' => '1.1', 'S235' => '1.1', 'S275' => '1.1', 'P235GH' => '1.1', 'P265GH' => '1.1',
+        'AH32' => '1.2', 'DH32' => '1.2', 'EH32' => '1.2', 'AH36' => '1.2', 'DH36' => '1.2', 'EH36' => '1.2', 'FH36' => '1.2', 'S355' => '1.2', 'P355GH' => '1.2',
+        'AH40' => '1.3', 'DH40' => '1.3', 'EH40' => '1.3', 'FH40' => '1.3', 'S420' => '2.1', 'S460' => '2.1',
+    ];
+
+    public static function groupForGrade(?string $grade): ?string
+    {
+        return $grade === null ? null : (self::GRADE_GROUPS[strtoupper(trim($grade))] ?? null);
+    }
+
     protected $table = 'sb_steel_specs';
 
     protected $fillable = ['material_id', 'form', 'grade', 'thickness_mm', 'std_width_mm', 'std_length_mm', 'profile_designation', 'required_certificate'];

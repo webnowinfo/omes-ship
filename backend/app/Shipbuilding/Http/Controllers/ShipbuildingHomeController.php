@@ -54,6 +54,7 @@ class ShipbuildingHomeController extends Controller
                 'title' => 'Welding and quality',
                 'description' => 'Welding procedures and the records they rest on, and which welders may weld to them today.',
                 'items' => [
+                    ['label' => 'Weld station', 'href' => '/admin/shipbuilding/weld-station', 'icon' => 'flame'],
                     ['label' => 'Welders', 'href' => '/admin/shipbuilding/welders', 'icon' => 'flame-kindling'],
                     ['label' => 'WPS register', 'href' => '/admin/shipbuilding/wps', 'icon' => 'file-cog'],
                     ['label' => 'PQR register', 'href' => '/admin/shipbuilding/pqrs', 'icon' => 'file-check'],

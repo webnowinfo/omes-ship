@@ -10,6 +10,10 @@ export const WPS_STATUS_PILL = { draft: 'pending', approved: 'done', withdrawn: 
 
 export const CONTINUITY_LABELS = { ok: 'Confirmed', due: 'Due soon', overdue: 'Overdue', none: 'Never confirmed' };
 
+export const JOINT_STATUS_LABELS = {
+    planned: 'Planned', fitted: 'Fitted', welded: 'Welded', vt_accepted: 'VT accepted', ndt_pending: 'NDT pending', accepted: 'Accepted', repair: 'Repair',
+};
+
 /** 3–20 mm, without trailing zeros. */
 export function thicknessRange(min, max) {
     const n = (v) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 });
