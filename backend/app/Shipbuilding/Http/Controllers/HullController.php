@@ -55,6 +55,8 @@ class HullController extends Controller
             ...$hullUnit->only(['frame_from', 'frame_to', 'deck', 'side', 'cog_x_m', 'cog_y_m', 'cog_z_m', 'erected_at']),
             'breadcrumb' => $ancestors->map(fn ($u) => ['id' => $u->id, 'code' => $u->code])->values(),
             'weights' => $this->units->weights($hullUnit),
+            'flagged_parts' => Part::where('project_id', $hullUnit->project_id)->whereNotNull('revision_flag_at')
+                ->whereIn('hull_unit_id', HullUnit::inSubtreeOf($hullUnit)->select('id'))->count(),
             'work_packages' => WorkPackage::with('workOrder:id,order_no,description,status')
                 ->where('hull_unit_id', $hullUnit->id)->get()
                 ->map(fn ($p) => ['id' => $p->id, 'order_no' => $p->workOrder?->order_no, 'description' => $p->workOrder?->description, 'stage' => $p->stage, 'status' => $p->workOrder?->status]),

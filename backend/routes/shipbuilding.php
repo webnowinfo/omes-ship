@@ -1,6 +1,8 @@
 <?php
 
 use App\Shipbuilding\Http\Controllers\CuttingStationController;
+use App\Shipbuilding\Http\Controllers\DrawingController;
+use App\Shipbuilding\Http\Controllers\ErectionController;
 use App\Shipbuilding\Http\Controllers\FacilityController;
 use App\Shipbuilding\Http\Controllers\FacilityPlannerController;
 use App\Shipbuilding\Http\Controllers\FormingController;
@@ -8,11 +10,13 @@ use App\Shipbuilding\Http\Controllers\HullController;
 use App\Shipbuilding\Http\Controllers\MilestoneController;
 use App\Shipbuilding\Http\Controllers\NestController;
 use App\Shipbuilding\Http\Controllers\PartController;
+use App\Shipbuilding\Http\Controllers\ProductionController;
 use App\Shipbuilding\Http\Controllers\ProjectController;
 use App\Shipbuilding\Http\Controllers\QualificationTypeController;
 use App\Shipbuilding\Http\Controllers\RemnantController;
 use App\Shipbuilding\Http\Controllers\ShipbuildingHomeController;
 use App\Shipbuilding\Http\Controllers\SteelController;
+use App\Shipbuilding\Http\Controllers\TraceabilityController;
 use App\Shipbuilding\Http\Controllers\TradeController;
 use App\Shipbuilding\Http\Controllers\TradeHoursController;
 use App\Shipbuilding\Http\Controllers\UnitLevelController;
@@ -142,3 +146,24 @@ Route::delete('remnants/{remnant}', [RemnantController::class, 'destroy'])->name
 Route::get('forming', [FormingController::class, 'index'])->name('forming.index');
 Route::get('forming/rows', [FormingController::class, 'rows'])->name('forming.rows');
 Route::post('parts/{part}/formed', [FormingController::class, 'markFormed'])->name('parts.formed');
+
+// Phase 2B-d — steel traceability, erection sequence, drawing register, production figures.
+Route::get('traceability', [TraceabilityController::class, 'index'])->name('traceability.index');
+Route::get('hull-units/{hull_unit}/certificates', [TraceabilityController::class, 'certificates'])->name('hull-units.certificates');
+
+Route::get('projects/{project}/erection', [ErectionController::class, 'index'])->name('projects.erection.index');
+Route::put('erection-plan/{hull_unit}', [ErectionController::class, 'update'])->name('erection-plan.update');
+Route::post('hull-units/{hull_unit}/erection/move', [ErectionController::class, 'move'])->name('hull-units.erection.move');
+Route::post('hull-units/{hull_unit}/erect', [ErectionController::class, 'erect'])->name('hull-units.erect');
+
+Route::get('projects/{project}/drawings', [DrawingController::class, 'index'])->name('projects.drawings.index');
+Route::get('projects/{project}/drawings/rows', [DrawingController::class, 'rows'])->name('projects.drawings.rows');
+Route::post('projects/{project}/drawings', [DrawingController::class, 'store'])->name('projects.drawings.store');
+Route::put('drawings/{drawing}', [DrawingController::class, 'update'])->name('drawings.update');
+Route::delete('drawings/{drawing}', [DrawingController::class, 'destroy'])->name('drawings.destroy');
+Route::post('drawings/{drawing}/release', [DrawingController::class, 'release'])->name('drawings.release');
+Route::post('drawings/{drawing}/file', [DrawingController::class, 'uploadFile'])->name('drawings.file.store');
+Route::get('drawings/{drawing}/file', [DrawingController::class, 'downloadFile'])->name('drawings.file.show');
+Route::post('parts/{part}/confirm-revision', [DrawingController::class, 'confirmPart'])->name('parts.confirm-revision');
+
+Route::get('projects/{project}/production', [ProductionController::class, 'index'])->name('projects.production.index');

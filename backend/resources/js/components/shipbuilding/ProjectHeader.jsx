@@ -10,6 +10,9 @@ const TABS = [
     { key: 'hull', label: 'Hull', href: (id) => `/admin/shipbuilding/projects/${id}/hull` },
     { key: 'parts', label: 'Parts', href: (id) => `/admin/shipbuilding/projects/${id}/parts` },
     { key: 'nests', label: 'Nests', href: (id) => `/admin/shipbuilding/projects/${id}/nests` },
+    { key: 'erection', label: 'Erection', href: (id) => `/admin/shipbuilding/projects/${id}/erection` },
+    { key: 'drawings', label: 'Drawings', href: (id) => `/admin/shipbuilding/projects/${id}/drawings` },
+    { key: 'production', label: 'Production', href: (id) => `/admin/shipbuilding/projects/${id}/production` },
     // The shared planner, with this project's bookings highlighted.
     { key: 'facilities', label: 'Facilities', href: (id) => `/admin/shipbuilding/facility-planner?project=${id}` },
 ];

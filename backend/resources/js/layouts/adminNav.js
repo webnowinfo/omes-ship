@@ -259,6 +259,7 @@ export const ADMIN_GROUPS = [
             { label: 'Vessel types', href: '/admin/shipbuilding/vessel-types', match: ['/admin/shipbuilding/vessel-types'], tab: 'shipbuilding', lucide: 'list' },
             { label: 'Steel lots', href: '/admin/shipbuilding/steel-lots', match: ['/admin/shipbuilding/steel-lots'], tab: 'shipbuilding', lucide: 'flame' },
             { label: 'Steel grades', href: '/admin/shipbuilding/steel-grades', match: ['/admin/shipbuilding/steel-grades'], tab: 'shipbuilding', lucide: 'layers-2' },
+            { label: 'Steel traceability', href: '/admin/shipbuilding/traceability', match: ['/admin/shipbuilding/traceability'], tab: 'shipbuilding', lucide: 'route' },
             { label: 'Cutting station', href: '/admin/shipbuilding/cutting-station', match: ['/admin/shipbuilding/cutting-station'], tab: 'shipbuilding', lucide: 'scissors' },
             { label: 'Remnants', href: '/admin/shipbuilding/remnants', match: ['/admin/shipbuilding/remnants'], tab: 'shipbuilding', lucide: 'square-dashed' },
             { label: 'Forming', href: '/admin/shipbuilding/forming', match: ['/admin/shipbuilding/forming'], tab: 'shipbuilding', lucide: 'spline' },

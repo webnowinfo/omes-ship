@@ -183,8 +183,18 @@ export default function HullExplorer() {
                             {mismatch && (
                                 <p className="text-[12.5px] text-om-pending mb-3">{__('The entered net weight and the parts differ by more than 10 %. Check the weight or the part list.')}</p>
                             )}
-                            <p className="text-[13px] mb-4">
+                            <p className="text-[13px] mb-1">
                                 <Link href={`/admin/shipbuilding/projects/${project.id}/parts?unit=${detail.id}`} className="text-om-ink underline">{__('Parts of :code and everything under it', { code: detail.code })}</Link>
+                            </p>
+                            {detail.flagged_parts > 0 && (
+                                <p className="text-[13px] mb-1">
+                                    <Link href={`/admin/shipbuilding/projects/${project.id}/parts?unit=${detail.id}&flagged=1`} className="text-om-pending underline">
+                                        ▲ {__(':n parts flagged by a newer drawing revision', { n: detail.flagged_parts })}
+                                    </Link>
+                                </p>
+                            )}
+                            <p className="text-[13px] mb-4">
+                                <Link href={`/admin/shipbuilding/traceability?type=unit&project=${project.id}&q=${encodeURIComponent(detail.code)}`} className="text-om-ink underline">{__('Steel certificates')}</Link>
                             </p>
                             <h3 className="text-[13.5px] font-semibold text-om-ink mb-1">{__('Work packages')}</h3>
                             {detail.work_packages.length === 0

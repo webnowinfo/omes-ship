@@ -30,6 +30,7 @@ use App\Models\Worker;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderPlacement;
 use App\Models\Workstation;
+use App\Shipbuilding\Models\Drawing;
 use App\Shipbuilding\Models\Facility;
 use App\Shipbuilding\Models\FacilityReservation;
 use App\Shipbuilding\Models\HullUnit;
@@ -122,6 +123,77 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedHull();
         $this->seedSteel();
         $this->seedNests();
+        $this->seedErectionAndDrawings();
+    }
+
+    // ── Erection sequence and drawing register (Shipbuilding Phase 2B-d) ─────
+
+    /**
+     * Both hulls go up on building berth 1, ring by ring from aft: the rings
+     * (326–452 t gross) on the 600 t floating crane, the bow on the 300 t
+     * gantry. NB-118 has R1 and R2 erected and R3 next; NB-119 waits for
+     * keel laying. Packages that build a unit carry its steel weight, so the
+     * Production tab can show man-hours per tonne.
+     *
+     * The double-bottom drawings are released at rev C for both hulls (NB-118's
+     * H-210-01 came through rev B first). NB-119 has H-210-02 rev D waiting as a
+     * draft: release it on the Drawings tab and the two plates already cut
+     * from it are flagged and block the B210 assembly package.
+     */
+    private function seedErectionAndDrawings(): void
+    {
+        $berth = Facility::where('code', 'BERTH-1')->first();
+        $gantry = Facility::where('code', 'GC-300')->first();
+        if (! $berth || ! $gantry) {
+            return;
+        }
+        $floating = Facility::updateOrCreate(['code' => 'FC-600'], ['name' => 'Floating crane 600 t', 'kind' => 'crane', 'lift_capacity_t' => 600, 'is_active' => true]);
+        $engineer = User::orderBy('id')->first();
+
+        foreach (['NB-118' => [70, 45], 'NB-119' => null] as $code => $erectedDaysAgo) {
+            $project = Project::where('code', $code)->first();
+            if (! $project) {
+                continue;
+            }
+            $units = HullUnit::where('project_id', $project->id)->get()->keyBy('code');
+
+            foreach (['R1', 'R2', 'R3', 'R4', 'BOW'] as $seq => $unitCode) {
+                $units[$unitCode]?->forceFill([
+                    'erection_seq' => $seq + 1, 'erection_facility_id' => $berth->id,
+                    'erection_crane_id' => $unitCode === 'BOW' ? $gantry->id : $floating->id,
+                ])->save();
+            }
+            if ($erectedDaysAgo) {
+                foreach (['R1' => $erectedDaysAgo[0], 'R2' => $erectedDaysAgo[1], 'B110' => $erectedDaysAgo[0]] as $unitCode => $days) {
+                    $units[$unitCode]?->forceFill(['erected_at' => now()->subDays($days)->setTime(10, 30)])->save();
+                }
+            }
+
+            // Steel weight on the packages that build or erect a unit, where none is entered.
+            WorkPackage::with('hullUnit:id,net_weight_t')->where('project_id', $project->id)->whereNull('steel_weight_t')
+                ->whereIn('stage', ['fabrication', 'sub_assembly', 'block_assembly', 'erection'])->whereNotNull('hull_unit_id')->get()
+                ->each(fn (WorkPackage $p) => $p->hullUnit?->net_weight_t ? $p->forceFill(['steel_weight_t' => $p->hullUnit->net_weight_t])->save() : null);
+
+            // The drawing register: rev C released for the three double-bottom panels.
+            $drawing = function (string $no, string $rev, string $status, int $releasedDaysAgo = 0) use ($project, $units, $engineer) {
+                $panel = $units['P'.substr($no, 2)] ?? null;
+                $d = Drawing::firstOrNew(['project_id' => $project->id, 'drawing_no' => $no, 'revision' => $rev]);
+                $d->fill(['hull_unit_id' => $panel?->id, 'title' => $panel?->name]);
+                $d->forceFill([
+                    'status' => $status,
+                    'released_at' => $status === 'draft' ? null : now()->subDays($releasedDaysAgo)->setTime(14, 0),
+                    'released_by_id' => $status === 'draft' ? null : $engineer?->id,
+                ])->save();
+            };
+            foreach (['H-210-01', 'H-210-02', 'H-210-03'] as $no) {
+                $drawing($no, 'C', 'released', 120);
+            }
+            if ($code === 'NB-118') {
+                $drawing('H-210-01', 'B', 'superseded', 160);
+            } else {
+                $drawing('H-210-02', 'D', 'draft');
+            }
+        }
     }
 
     // ── Nests, remnants and forming (Shipbuilding Phase 2B-c) ────────────────

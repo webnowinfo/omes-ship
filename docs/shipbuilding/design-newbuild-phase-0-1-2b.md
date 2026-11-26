@@ -612,6 +612,52 @@ These neutral CSV and Excel templates are the integration point until a CAD syst
 
 **Forming.** `sb_parts` gains `needs_forming` (bool), and `status` gains `formed` between `cut` and `fitted`. Curved shell plates and bent profiles go through the plate-forming station before assembly.
 
+### 4.9 Built in Phase 2B-d
+
+**Steel traceability** (`SteelTraceabilityService`, page `/admin/shipbuilding/traceability`):
+- A part's lots are the lots of the cut nests it was placed on, plus the lot on the part itself. So a part split over two plates shows both heats.
+- **Forward**, from a heat number or a plate lot number, it lists:
+  - the plates, with certificate type, number and class stamp;
+  - the hull units that contain the steel, with the path above each (`HULL › R3 › B210 › P210-02`) and the parts and weight per unit;
+  - the nests cut from the plates (including those cut from a remnant), the parts, and the remnants still in stock.
+- **Backward**, from a hull unit (its whole subtree) or a part, it gives:
+  - every heat, with its certificate, plates, parts and weight;
+  - a count of parts not traced to a plate yet, naming the ones already cut without a recorded plate.
+- **Certificate package:** `/hull-units/{unit}/certificates` downloads a ZIP with `index.csv` (heat, lot, material, certificate type and number, class stamp, plate no.) and the mill certificate scans on file.
+
+**Erection sequence** (§4.8; `ErectionService`, project tab **Erection**):
+- **Changed from the plan:** `sb_hull_units` gains `erection_crane_id` as well as `erection_seq` and `erection_facility_id`. The crane is a lifting facility (crane, shiplift, floating dock), and the berth is a vessel facility.
+- **Erection units:** a unit is one when its level is marked as an erection unit.
+- **Waits for:** the erection units that build the predecessors of the unit's packages, through work-package dependencies. Units inside the unit's own subtree don't count, since its blocks are assembled into it, not erected.
+- **Mark erected** is refused when the unit isn't an erection unit, a unit it waits for isn't erected, or its crane can't lift its gross weight (net weight when no gross is entered). The hull unit form enforces the same rule when the status is set to erected by hand. Assigning a crane that can't lift the unit is refused too.
+- `erected_at` follows the status: it is set when a unit is erected and cleared when the status is changed away from erected.
+- **The page:** units grouped per berth with their planned window (from their erection packages), lift weight against the crane, what they wait for and any problems. Units are reordered with up/down buttons, which renumber the berth 1..n and swap.
+
+**Drawing register** (`sb_drawings`, `DrawingChangeService`, project tab **Drawings**):
+- **Changed from the plan:** the register is its own table. Core `EngineeringDocument` attaches only to a fixed list of core owners, through a constant, and has no drawing number, so it would have needed a core change. Each register row is one revision of a drawing number (unique per project), optionally tied to a hull unit, with its file as an `Attachment`. It goes draft → released → superseded; only drafts are edited or deleted.
+- **Releasing a revision:**
+  1. it supersedes the earlier released revision;
+  2. it clears stale flags on parts already at the new revision;
+  3. it flags the parts of that drawing number on an older revision, or on none (`revision_flag_at`, `revision_flag_rev`). Revisions compare in natural order, so A < B < C and 01 < 02, and a part already on a later revision isn't flagged;
+  4. for flagged parts already cut, formed or fitted, it raises one blocking `DRAWING_REV` issue per hull unit, on the unit's earliest open work package (or the nearest unit above it with one). The issue blocks that package's work order. The issue type is created when an installation doesn't have it.
+- **Clearing a flag:** the flag clears when the part reaches the flagged revision, by re-import or edit, or when an engineer uses **Confirm no change** on the Parts page. The Parts list filters flagged parts (`?flagged=1`), and the hull explorer shows a unit's flagged parts.
+
+**Production KPIs** (§4.7; `ProductionKpiService`, project tab **Production**):
+- **Steel tonnes per week**, over 12 weeks: tonnes cut (parts by `cut_at`, net weight × quantity) and tonnes erected (erection units by `erected_at`, net weight, so blocks inside a ring are not counted twice). It's a two-series bar chart with a table view.
+- **Man-hours per tonne:**
+  - by stage: booked hours over the packages' `steel_weight_t`;
+  - by erection unit: booked hours of every package in the unit's subtree over the unit's net weight.
+- **Nest utilisation:** across the cut nests, weighted by plate area.
+- **Remnant reuse:** the area of the project's offcuts nested again, over all the offcut area registered.
+- **Units behind plan:** units with a linked package past its planned end and not finished.
+- **Changed from the plan:** "fabricated" is measured as cut, because parts have no fitted timestamp.
+
+**Demo data:**
+- Both hulls are sequenced on BERTH-1 (R1–R4 and BOW). The rings go on a 600 t floating crane, added to the demo because they weigh more than the 300 t gantry can lift; the bow goes on the gantry.
+- NB-118 has R1 and R2 erected, with R3 next.
+- Packages that build a unit carry its steel weight.
+- The double-bottom drawings are released at rev C (NB-118's H-210-01 came through rev B). NB-119's H-210-02 rev D waits as a draft; releasing it flags the two cut plates and blocks the B210 assembly package.
+
 ---
 
 ## 5. Phase 3 — welding and quality

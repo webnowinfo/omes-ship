@@ -38,6 +38,7 @@ class ShipbuildingHomeController extends Controller
                 'items' => [
                     ['label' => 'Steel lots', 'href' => '/admin/shipbuilding/steel-lots', 'icon' => 'flame'],
                     ['label' => 'Steel grades', 'href' => '/admin/shipbuilding/steel-grades', 'icon' => 'layers-2'],
+                    ['label' => 'Steel traceability', 'href' => '/admin/shipbuilding/traceability', 'icon' => 'route'],
                 ],
             ],
             [

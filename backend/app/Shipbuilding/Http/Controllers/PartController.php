@@ -25,6 +25,7 @@ class PartController extends Controller
 
         return Inertia::render('shipbuilding/projects/Parts', [
             'project' => ProjectController::header($project),
+            'flaggedFilter' => $request->boolean('flagged'),
             'unitFilter' => $unit ? ['id' => $unit->id, 'code' => $unit->code] : null,
             'units' => HullUnit::where('project_id', $project->id)->orderBy('code')->get(['id', 'code', 'name']),
             'materials' => Material::where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
@@ -56,6 +57,13 @@ class PartController extends Controller
                 'quantity' => ['type' => 'number', 'column' => 'sb_parts.quantity'],
                 'status' => ['type' => 'enum', 'column' => 'sb_parts.status'],
                 'needs_forming' => ['type' => 'bool', 'column' => 'sb_parts.needs_forming'],
+                // Parts left on an older revision by a drawing release (DrawingChangeService).
+                'flagged' => ['sort' => false, 'search' => false, 'apply' => function ($q, $value) {
+                    $on = filter_var(is_array($value) ? ($value['eq'] ?? null) : $value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                    if ($on !== null) {
+                        $on ? $q->whereNotNull('sb_parts.revision_flag_at') : $q->whereNull('sb_parts.revision_flag_at');
+                    }
+                }],
                 // The unit's whole subtree, by materialised path.
                 'unit' => ['sort' => false, 'search' => false, 'apply' => function ($q, $value) use ($project) {
                     $id = (int) (is_array($value) ? ($value['eq'] ?? 0) : $value);
@@ -74,6 +82,7 @@ class PartController extends Controller
                 'unit_code' => $p->unit_code,
                 'material_code' => $p->material_code,
                 'flagged' => $p->revision_flag_at !== null,
+                'flag_revision' => $p->revision_flag_rev,
             ]);
     }
 

@@ -44,7 +44,13 @@ class HullUnitRequest extends FormRequest
             'cog_x_m' => ['nullable', 'numeric', 'between:-9999,9999'],
             'cog_y_m' => ['nullable', 'numeric', 'between:-9999,9999'],
             'cog_z_m' => ['nullable', 'numeric', 'between:-9999,9999'],
-            'status' => ['required', Rule::in(HullUnit::STATUSES)],
+            // Erecting through the form follows the erection rule (waits for its predecessors, crane can lift it).
+            'status' => ['required', Rule::in(HullUnit::STATUSES), function (string $attribute, mixed $value, \Closure $fail) use ($unit) {
+                if ($value === 'erected' && $unit && $unit->status !== 'erected'
+                    && ($problems = app(\App\Shipbuilding\Services\ErectionService::class)->problems($unit))) {
+                    $fail(implode(' ', $problems));
+                }
+            }],
         ];
     }
 }

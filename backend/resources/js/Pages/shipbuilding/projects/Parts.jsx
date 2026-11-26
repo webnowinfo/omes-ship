@@ -15,12 +15,12 @@ const num = (v, digits = 1) => (v === null || v === undefined ? '—' : Number(v
  * `?unit=<id>`, it shows that unit's whole subtree.
  */
 export default function ProjectParts() {
-    const { project, unitFilter, units = [], materials = [], types = [], statuses = [] } = usePage().props;
+    const { project, unitFilter, flaggedFilter = false, units = [], materials = [], types = [], statuses = [] } = usePage().props;
     const drawer = useResourceDrawer();
 
-    const endpoint = unitFilter
-        ? `/admin/shipbuilding/projects/${project.id}/parts/rows?filters[unit][eq]=${unitFilter.id}`
-        : `/admin/shipbuilding/projects/${project.id}/parts/rows`;
+    // `?unit=` narrows to a unit's subtree, `?flagged=1` to parts a drawing release left on an older revision.
+    const query = [unitFilter && `filters[unit][eq]=${unitFilter.id}`, flaggedFilter && 'filters[flagged]=true'].filter(Boolean).join('&');
+    const endpoint = `/admin/shipbuilding/projects/${project.id}/parts/rows${query ? `?${query}` : ''}`;
 
     const fields = [
         { name: 'part_no', label: 'Part no.', required: true },
@@ -57,10 +57,16 @@ export default function ProjectParts() {
         { key: 'net_weight_kg', label: __('Weight (kg)'), filter: 'number', render: (r) => num(r.net_weight_kg) },
         { key: 'quantity', label: __('Qty'), filter: 'number' },
         { key: 'needs_forming', label: __('Forming'), filter: 'select', options: [{ value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }], render: (r) => (r.needs_forming ? __('Yes') : '—') },
-        { key: 'status', label: __('Status'), filter: 'select', options: statuses.map((s) => ({ value: s, label: STATUS_LABELS[s] ?? s })), render: (r) => <span>{__(STATUS_LABELS[r.status] ?? r.status)}{r.flagged && <span className="ml-1.5 text-om-pending" title={__('A newer drawing revision was released')}>▲ {__('check revision')}</span>}</span> },
+        { key: 'status', label: __('Status'), filter: 'select', options: statuses.map((s) => ({ value: s, label: STATUS_LABELS[s] ?? s })), render: (r) => <span>{__(STATUS_LABELS[r.status] ?? r.status)}{r.flagged && <span className="ml-1.5 text-om-pending" title={__('A newer drawing revision was released')}>▲ {__('check revision')}{r.flag_revision ? ` ${r.flag_revision}` : ''}</span>}</span> },
     ];
 
     const actions = (r) => [
+        ...(r.flagged ? [{
+            label: __('Confirm no change'),
+            icon: 'check',
+            confirm: { title: __('Confirm :part is unchanged by rev :rev?', { part: r.part_no, rev: r.flag_revision ?? '' }), body: __('The part moves to the new revision as it is, and the flag clears.'), confirmLabel: __('Confirm no change') },
+            onClick: () => router.post(`/admin/shipbuilding/parts/${r.id}/confirm-revision`, {}, { preserveScroll: true }),
+        }] : []),
         { label: __('Edit'), icon: 'edit', onClick: () => drawer.edit(r) },
         {
             label: __('Delete'),
@@ -83,9 +89,10 @@ export default function ProjectParts() {
                     { label: 'Projects', href: '/admin/shipbuilding/projects' },
                     { label: project.code, href: `/admin/shipbuilding/projects/${project.id}` },
                 ]}
-                subtitle={unitFilter && (
+                subtitle={(unitFilter || flaggedFilter) && (
                     <span className="text-[12.5px] text-om-muted">
-                        {__(':code and everything under it.', { code: unitFilter.code })}{' '}
+                        {unitFilter && __(':code and everything under it.', { code: unitFilter.code })}{' '}
+                        {flaggedFilter && __('Flagged for a newer revision')}{' '}
                         <Link href={`/admin/shipbuilding/projects/${project.id}/parts`} className="text-om-ink underline">{__('All parts')}</Link>
                     </span>
                 )}

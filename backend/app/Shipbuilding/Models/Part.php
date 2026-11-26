@@ -47,6 +47,18 @@ class Part extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        // A part brought up to the revision that flagged it (re-imported, or
+        // edited by hand) is no longer out of date.
+        static::saving(function (Part $part) {
+            if ($part->revision_flag_at !== null && $part->isDirty('drawing_revision') && $part->drawing_revision === $part->revision_flag_rev) {
+                $part->revision_flag_at = null;
+                $part->revision_flag_rev = null;
+            }
+        });
+    }
+
     /** A deleted part leaves the nests it was placed in. */
     public function softDeleteCascades(): array
     {

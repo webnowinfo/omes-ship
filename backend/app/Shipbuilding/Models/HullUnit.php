@@ -31,6 +31,7 @@ class HullUnit extends Model
     protected $fillable = [
         'project_id', 'parent_id', 'level_id', 'code', 'name', 'path', 'frame_from', 'frame_to', 'deck', 'side',
         'net_weight_t', 'gross_weight_t', 'cog_x_m', 'cog_y_m', 'cog_z_m', 'status', 'erected_at',
+        'erection_seq', 'erection_facility_id', 'erection_crane_id',
     ];
 
     protected function casts(): array
@@ -42,7 +43,30 @@ class HullUnit extends Model
             'cog_y_m' => 'decimal:3',
             'cog_z_m' => 'decimal:3',
             'erected_at' => 'datetime',
+            'erection_seq' => 'integer',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // erected_at goes with the status: set when a unit is erected, cleared when it is not.
+        static::saving(function (HullUnit $unit) {
+            if ($unit->status === 'erected' && $unit->erected_at === null) {
+                $unit->erected_at = now();
+            } elseif ($unit->status !== 'erected' && $unit->isDirty('status')) {
+                $unit->erected_at = null;
+            }
+        });
+    }
+
+    public function erectionFacility(): BelongsTo
+    {
+        return $this->belongsTo(Facility::class, 'erection_facility_id');
+    }
+
+    public function erectionCrane(): BelongsTo
+    {
+        return $this->belongsTo(Facility::class, 'erection_crane_id');
     }
 
     /** Children and parts go with a unit into the trash, all the way down. */

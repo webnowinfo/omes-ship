@@ -17,6 +17,22 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Steel traceability, erection sequence, drawing register and production figures (Shipbuilding Phase 2B-d).**
+  - **Steel traceability:** traces a heat or plate forward to the hull units that
+    contain it, or a unit or part backward to every heat and certificate in it. Each
+    unit's certificate package downloads as a ZIP for the class surveyor.
+  - **Erection tab:** each project's erection units in order per berth, with the
+    planned window and the crane check. A unit can't be marked erected before the
+    units it waits for, or with a crane that can't lift it.
+  - **Drawings tab:** a register of drawing revisions. Releasing a revision flags
+    the parts still on an older one, and raises a blocking issue on the work package
+    where those parts are already cut. A flag clears with "Confirm no change" or when
+    the part reaches the new revision.
+  - **Production tab:** steel tonnes cut and erected per week, man-hours per tonne by
+    stage and by erection unit, nest utilisation, remnant reuse, and units behind
+    plan.
+  - **Demo data:** the *Commercial shipyard* example company comes with an erection
+    sequence and drawings, including a revision ready to release.
 - **Nests, cutting station, remnants and forming (Shipbuilding Phase 2B-c).**
   - **Nests:** a project's new **Nests** tab lists its cutting plans. Each nest places
     parts on one plate of one stock material, and goes planned → released → cut.

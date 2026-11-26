@@ -312,6 +312,42 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertSame([], $check['problems']);
     }
 
+    public function test_the_hulls_have_an_erection_sequence_drawings_and_traceable_steel(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+        $nb118 = Project::where('code', 'NB-118')->firstOrFail();
+        $nb119 = Project::where('code', 'NB-119')->firstOrFail();
+        $erection = app(\App\Shipbuilding\Services\ErectionService::class);
+
+        // NB-118: R1, R2 up; R3 next and free to go, R4 waits for R3; every ring's crane can lift it.
+        $sequence = $erection->sequence($nb118)->keyBy('code');
+        $this->assertSame(['R1', 'R2', 'R3', 'R4', 'BOW'], $erection->sequence($nb118)->pluck('code')->all());
+        $this->assertNotNull($sequence['R2']->erected_at);
+        $this->assertSame([], $erection->problems($sequence['R3']));
+        $this->assertStringContainsString('R3', implode(' ', $erection->problems($sequence['R4'])));
+        foreach ($sequence as $unit) {
+            $this->assertNull($erection->craneProblem($unit, $unit->erection_crane_id), $unit->code);
+        }
+
+        // Drawings: rev C current, rev D of H-210-02 waiting on NB-119; nothing flagged yet.
+        $this->assertSame(3, \App\Shipbuilding\Models\Drawing::where('project_id', $nb119->id)->where('status', 'released')->count());
+        $this->assertSame('draft', \App\Shipbuilding\Models\Drawing::where('project_id', $nb119->id)->where('drawing_no', 'H-210-02')->where('revision', 'D')->value('status'));
+        $this->assertSame(0, \App\Shipbuilding\Models\Part::whereNotNull('revision_flag_at')->count());
+
+        // A heat traces forward to NB-119's double bottom, and B210 backward to its heats.
+        $forward = app(\App\Shipbuilding\Services\SteelTraceabilityService::class)->forHeat('7A2291');
+        $this->assertContains('P210-02', collect($forward['units'])->pluck('code'));
+        $b210 = \App\Shipbuilding\Models\HullUnit::where('project_id', $nb119->id)->where('code', 'B210')->firstOrFail();
+        $backward = app(\App\Shipbuilding\Services\SteelTraceabilityService::class)->forUnit($b210);
+        $this->assertEqualsCanonicalizing(['7A2291', '7A2307', '8B0114'], collect($backward['heats'])->pluck('heat_no')->all());
+
+        // The production figures have steel per week and man-hours per tonne to show.
+        $kpis = app(\App\Shipbuilding\Services\ProductionKpiService::class)->forProject($nb119);
+        $this->assertGreaterThan(0, collect($kpis['weeks'])->sum('cut_t'));
+        $this->assertNotNull($kpis['nesting']['utilisation_pct']);
+        $this->assertNotNull(collect(app(\App\Shipbuilding\Services\ProductionKpiService::class)->forProject($nb118)['by_stage'])->firstWhere('hours_per_t', '!==', null));
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);
@@ -353,6 +389,8 @@ class ShipyardDemoSeederTest extends TestCase
             'nest_parts' => DB::table('sb_nest_parts')->count(),
             'remnants' => DB::table('sb_remnants')->count(),
             'part_statuses' => DB::table('sb_parts')->where('status', 'cut')->count(),
+            'drawings' => DB::table('sb_drawings')->count(),
+            'erection_placed' => DB::table('sb_hull_units')->whereNotNull('erection_seq')->count(),
         ];
     }
 }

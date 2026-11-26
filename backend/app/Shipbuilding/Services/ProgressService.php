@@ -213,7 +213,7 @@ class ProgressService
      * @param  list<int>  $workOrderIds
      * @return array<int, float>
      */
-    private function actualHours(array $workOrderIds, CarbonInterface $at): array
+    public function actualHours(array $workOrderIds, CarbonInterface $at): array
     {
         return EmployeeActivity::whereIn('work_order_id', $workOrderIds)
             ->whereNotNull('ends_at')
