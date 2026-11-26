@@ -17,6 +17,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Inspection and test plans, inspections, hold points and the inspection portal (Shipbuilding Phase 3d).**
+  - **Inspection and test plans:** set per party (yard QC, owner, class) whether each
+    item is a hold, witness, review or surveillance point.
+  - **Inspections tab:** inspections are called with the plan's notice period, and
+    each party signs its own result. The yard can also record a party's paper
+    signature on its behalf.
+  - **Hold points:** a work package that reaches a held step is stopped until every
+    hold party accepts.
+  - **Inspection portal:** class surveyors and owner representatives (two new roles)
+    sign in to a portal showing only their projects' inspections and released
+    drawings, and sign there.
+  - **Metric:** first-time acceptance rate per party.
 - **NDT, dimensional control and non-conformance links (Shipbuilding Phase 3c).**
   - **NDT tab:** lists the backlog per method of joints that passed visual inspection
     but are not yet examined, and creates requests from it. Extent is the share of

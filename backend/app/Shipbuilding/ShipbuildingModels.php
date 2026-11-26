@@ -40,5 +40,9 @@ final class ShipbuildingModels
         'sb_ndt_request_joints' => Models\NdtRequestJoint::class,
         'sb_dimensional_checks' => Models\DimensionalCheck::class,
         'sb_dimensional_points' => Models\DimensionalPoint::class,
+        'sb_itp_templates' => Models\ItpTemplate::class,
+        'sb_itp_items' => Models\ItpItem::class,
+        'sb_inspection_requests' => Models\InspectionRequest::class,
+        'sb_project_members' => Models\ProjectMember::class,
     ];
 }

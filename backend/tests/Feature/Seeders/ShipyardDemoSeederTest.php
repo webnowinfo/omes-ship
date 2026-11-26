@@ -409,6 +409,28 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertTrue(\App\Shipbuilding\Models\IssueLink::whereHas('issue', fn ($q) => $q->where('title', 'like', 'Dimensional check of B210%'))->exists());
     }
 
+    public function test_the_inspections_show_a_hold_point_a_pending_signature_and_a_reinspection(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+        $project = Project::where('code', 'NB-119')->firstOrFail();
+        $requests = \App\Shipbuilding\Models\InspectionRequest::where('project_id', $project->id)->with('parties', 'item')->orderBy('id')->get();
+
+        $this->assertCount(5, $requests);
+        $hold = $requests->firstWhere('item.activity', 'Block inspection before blasting');
+        $this->assertNotNull($hold->hold_issue_id);
+        $this->assertSame(\App\Models\Issue::STATUS_OPEN, $hold->holdIssue->status);
+        $ndt = $requests->firstWhere('item.activity', 'NDT of block butts');
+        $this->assertNull($ndt->parties->firstWhere('party', 'class')->result, 'waiting for the surveyor in the portal');
+
+        $first = app(\App\Shipbuilding\Services\InspectionService::class)->firstTimeAcceptance($project);
+        $this->assertSame(3, $first['owner']['asked']);
+        $this->assertSame(2, $first['owner']['first_time']);
+
+        $surveyor = User::where('username', 'jens.hansen')->firstOrFail();
+        $this->assertTrue($surveyor->hasRole('Surveyor'));
+        $this->assertTrue(\App\Shipbuilding\Models\ProjectMember::where('project_id', $project->id)->where('user_id', $surveyor->id)->where('party', 'class')->exists());
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);
@@ -462,6 +484,9 @@ class ShipyardDemoSeederTest extends TestCase
             'ndt_results' => DB::table('sb_ndt_results')->count(),
             'dimensional_points' => DB::table('sb_dimensional_points')->count(),
             'issue_links' => DB::table('sb_issue_links')->count(),
+            'itp_items' => DB::table('sb_itp_items')->count(),
+            'inspections' => DB::table('sb_inspection_requests')->count(),
+            'members' => DB::table('sb_project_members')->count(),
         ];
     }
 }

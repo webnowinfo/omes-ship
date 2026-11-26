@@ -52,12 +52,13 @@ class ShipbuildingHomeController extends Controller
             ],
             [
                 'title' => 'Welding and quality',
-                'description' => 'Welding procedures and the records they rest on, and which welders may weld to them today.',
+                'description' => 'Welding procedures, welders and the weld station, and the inspection and test plans. Weld map, NDT and inspections are per project.',
                 'items' => [
                     ['label' => 'Weld station', 'href' => '/admin/shipbuilding/weld-station', 'icon' => 'flame'],
                     ['label' => 'Welders', 'href' => '/admin/shipbuilding/welders', 'icon' => 'flame-kindling'],
                     ['label' => 'WPS register', 'href' => '/admin/shipbuilding/wps', 'icon' => 'file-cog'],
                     ['label' => 'PQR register', 'href' => '/admin/shipbuilding/pqrs', 'icon' => 'file-check'],
+                    ['label' => 'Inspection and test plans', 'href' => '/admin/shipbuilding/itp-templates', 'icon' => 'clipboard-check'],
                 ],
             ],
             [

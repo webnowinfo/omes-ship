@@ -270,6 +270,7 @@ export const ADMIN_GROUPS = [
             { label: 'Welders', href: '/admin/shipbuilding/welders', match: ['/admin/shipbuilding/welders'], tab: 'shipbuilding', lucide: 'flame-kindling' },
             { label: 'WPS register', href: '/admin/shipbuilding/wps', match: ['/admin/shipbuilding/wps'], tab: 'shipbuilding', lucide: 'file-cog' },
             { label: 'PQR register', href: '/admin/shipbuilding/pqrs', match: ['/admin/shipbuilding/pqrs'], tab: 'shipbuilding', lucide: 'file-check' },
+            { label: 'Inspection and test plans', href: '/admin/shipbuilding/itp-templates', match: ['/admin/shipbuilding/itp-templates'], tab: 'shipbuilding', lucide: 'clipboard-check' },
             { label: 'Workforce', href: '/admin/shipbuilding/workforce', match: ['/admin/shipbuilding/workforce'], tab: 'shipbuilding', lucide: 'hard-hat' },
             { label: 'Trade loading', href: '/admin/shipbuilding/resource-loading', match: ['/admin/shipbuilding/resource-loading'], tab: 'shipbuilding', lucide: 'chart-column-stacked' },
             { label: 'Qualifications', href: '/admin/shipbuilding/qualifications', match: ['/admin/shipbuilding/qualifications'], tab: 'shipbuilding', lucide: 'badge-check' },

@@ -943,6 +943,37 @@ Per party (`sb_inspection_request_parties`): `party` (`yard_qc`, `owner`, `class
   - `NDT-MT-001` cleared the panel 02 fillets.
   - Panel P210-02 is within tolerance. Block B210 has a point 9 mm out, which blocks ring R3's erection package.
 
+**Phase 3d — ITPs, inspection requests, hold points, surveyor and owner access**
+
+- **Tables:**
+  - `sb_itp_templates` and `sb_itp_items` as specified, plus `step_name`, the routing step a hold point stops;
+  - `sb_inspection_requests`, with `work_package_id` and `hold_issue_id`; `system_id` gets its FK in Phase 4;
+  - `sb_inspection_request_parties`, with `involvement` copied from the item and `signed_on_behalf`;
+  - `sb_project_members` (soft-deleting, unique per project and user).
+- The migration creates the **Surveyor** and **Owner representative** roles. They have no permissions and no admin tab.
+- **Requests:**
+  - Only the parties an item calls get a row: those marked H, W or R. S (surveillance) is unannounced.
+  - A request for a time inside the item's `notice_hours` is refused with the earliest allowed time, and so is a postponement.
+  - A request can be cancelled only before anyone signs.
+  - A request is inspected once every called party has signed. A rejection, or an acceptance with comments, needs a comment.
+- **Hold points:**
+  - Core `BatchStep` going to `IN_PROGRESS` triggers the check. The provider listens, and a failure is reported without breaking the step change.
+  - When the step's name matches `step_name` on a hold item of an active ITP with the package's stage and discipline, a request is raised at the earliest notice time, plus a blocking `HOLD_POINT` issue linked to the unit.
+  - The issue resolves itself, through core `IssueService::resolveIssue`, which unblocks the work order, when every **H** party has accepted, accepted with comments, or waived. Witness parties don't hold.
+  - A rejection keeps the hold. The re-inspection request for the same item and package carries the open hold issue on.
+- **Portal (decision 9):**
+  - `/shipbuilding-portal` sits outside `/admin`, behind its own `PortalAccess` middleware: role, module enabled, and project membership.
+  - Members see their projects, the inspections their party is called to (signing **only** their own party), and the released drawings, with downloads.
+  - **Core seam:** `AuthController::dashboardUrl` now runs the `auth.landing_url` filter. The shipbuilding provider uses it to land portal roles in the portal.
+- **Yard side:**
+  - **ITP templates:** a list and a template page with H/W/R/S per party and the held step.
+  - **Inspections tab:** call, confirm, postpone and cancel requests; sign yard QC, or the owner's or class's result on their behalf; manage owner and class members.
+  - **First-time acceptance per party (Phase 3 KPI):** inspections asked for (an ITP item on a package, unit, joint or system), and the share the party accepted on the first request.
+- **Demo data:**
+  - **ITPs:** `ITP-HULL-BLOCK` (its last item holds "Blasting to Sa 2½") and `ITP-HULL-ERECT`.
+  - **Portal users:** `jens.hansen` (Surveyor, class) and `maria.lund` (Owner representative), password `Portal1!`, members of NB-118 and NB-119.
+  - **NB-119 inspections:** the B210 fit-up (accepted, the owner with a comment), the B210 NDT review waiting for the class surveyor, the B210 hold point stopping its package, and the B321 fit-up rejected by the owner and accepted on re-inspection (owner first-time 2 of 3).
+
 ---
 
 ## 6. Phase 4 — outfitting and installation
@@ -1183,7 +1214,7 @@ The existing **Commercial shipyard** example company (`ShipyardDemoSeeder`) grow
 | 6 | CAD and nesting software | Neutral CSV/Excel imports until chosen |
 | 7 | Units for weights | Tonnes for units and packages, kilograms for parts, consistently |
 | 8 | Class society and welding standard | **Decided (Phase 3a):** ISO 9606-1 for welders, ISO 15614-1 for PQRs, ISO 15609-1 for WPS, ISO 4063 processes, ISO/TR 15608 material groups, ISO 6947 positions. The class society is free text per PQR and WPS (the demo uses DNV). Scope matching is strict; see §5.5 |
-| 9 | Surveyor and owner access | Proposed: they log in with the limited roles in §5.2; alternative: the yard records their sign-off |
+| 9 | Surveyor and owner access | **Decided (Phase 3d): both.** They log in with the Surveyor / Owner representative roles to a separate portal and sign their own party. For parties who sign on paper, the yard records their result on their behalf, flagged as such |
 | 10 | Numbering conventions | SFI for systems assumed; weld joint, zone, spool and cable numbers imported as given |
 | 11 | NDT sampling extension rule | Two extra joints per reject, same welder and WPS; configurable per project |
 

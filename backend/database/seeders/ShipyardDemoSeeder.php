@@ -131,6 +131,109 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedWelding();
         $this->seedWelds();
         $this->seedNdtAndDimensional();
+        $this->seedInspections();
+    }
+
+    // ── Inspection and test plans, inspections, portal users (Phase 3d) ──────
+
+    /**
+     * The block and erection ITPs, the class surveyor and owner representative
+     * (portal users, members of NB-118 and NB-119), and NB-119's inspections:
+     *  - the B210 fit-up, accepted by yard and owner (with a comment);
+     *  - the B210 NDT review, waiting for the class surveyor's signature;
+     *  - the hold point "Block inspection before blasting": B210's package is
+     *    stopped until yard QC and class accept;
+     *  - B321's fit-up rejected by the owner and accepted on re-inspection —
+     *    the first-time acceptance figure shows it.
+     * Portal sign-in: jens.hansen / maria.lund, password Portal1!.
+     */
+    private function seedInspections(): void
+    {
+        $nb119 = Project::where('code', 'NB-119')->first();
+        if (! $nb119 || \App\Shipbuilding\Models\ItpTemplate::where('code', 'ITP-HULL-BLOCK')->exists()) {
+            return;
+        }
+        $service = app(\App\Shipbuilding\Services\InspectionService::class);
+        $yard = User::where('username', 'krzysztof.wojcik')->first() ?? User::orderBy('id')->first();
+
+        $items = [];
+        foreach ([
+            'ITP-HULL-BLOCK' => ['Hull block assembly', 'block_assembly', [
+                [10, 'Material identification and heat numbers', 'Class rules Pt.2 Ch.2', 'Heat numbers match the mill certificates', 'R', null, 'R', 0, null],
+                [20, 'Fit-up of floors and girders', 'IACS Rec. 47', 'Gap and misalignment within IACS Rec. 47', 'W', 'W', null, 24, 'Fit floors and girders'],
+                [30, 'NDT of block butts', 'ISO 17640 / ISO 5817 B', 'No unacceptable indications', 'R', 'R', 'W', 24, null],
+                [40, 'Block inspection before blasting', 'IACS Rec. 47 §6', 'Welds complete, ground and repaired; dimensions accepted', 'H', 'W', 'H', 24, 'Blasting to Sa 2½'],
+            ]],
+            'ITP-HULL-ERECT' => ['Hull erection on the berth', 'erection', [
+                [10, 'Erection butt fit-up', 'IACS Rec. 47', 'Alignment within tolerance', 'W', 'W', 'W', 24, null],
+                [20, 'Ring survey after erection', 'Class rules Pt.2 Ch.3', 'Main dimensions and erection welds accepted', 'H', 'W', 'H', 48, null],
+            ]],
+        ] as $code => [$name, $stage, $lines]) {
+            $template = \App\Shipbuilding\Models\ItpTemplate::create(['code' => $code, 'name' => $name, 'stage' => $stage, 'discipline' => 'hull', 'is_active' => true]);
+            foreach ($lines as [$order, $activity, $reference, $criteria, $yardQc, $owner, $class, $notice, $step]) {
+                $items[$activity] = \App\Shipbuilding\Models\ItpItem::create([
+                    'itp_template_id' => $template->id, 'sort_order' => $order, 'activity' => $activity, 'reference' => $reference,
+                    'acceptance_criteria' => $criteria, 'yard_qc' => $yardQc, 'owner' => $owner, 'class' => $class, 'notice_hours' => $notice, 'step_name' => $step,
+                ]);
+            }
+        }
+
+        // Portal users and their memberships.
+        $members = [];
+        foreach ([
+            ['jens.hansen', 'Jens Hansen (DNV)', 'jens.hansen@dnv.example', 'Surveyor', 'class'],
+            ['maria.lund', 'Maria Lund (Nordic Cargo)', 'maria.lund@nordcargo.example', 'Owner representative', 'owner'],
+        ] as [$username, $name, $email, $role, $party]) {
+            $user = User::updateOrCreate(['username' => $username], [
+                'name' => $name, 'email' => $email, 'password' => Hash::make('Portal1!'), 'account_type' => 'user', 'force_password_change' => false,
+            ]);
+            if (! $user->hasRole($role)) {
+                $user->assignRole($role);
+            }
+            $members[$party] = $user;
+            foreach (Project::whereIn('code', ['NB-118', 'NB-119'])->pluck('id') as $projectId) {
+                \App\Shipbuilding\Models\ProjectMember::firstOrCreate(['project_id' => $projectId, 'user_id' => $user->id], ['party' => $party]);
+            }
+        }
+
+        $unit = fn (string $code) => HullUnit::where('project_id', $nb119->id)->where('code', $code)->first();
+        $package = fn (string $code) => ($u = $unit($code)) ? WorkPackage::where('project_id', $nb119->id)->where('hull_unit_id', $u->id)->where('stage', 'block_assembly')->first() : null;
+        $call = function (string $activity, string $unitCode, int $daysAgo, array $signatures) use ($service, $nb119, $items, $unit, $package, $yard, $members) {
+            $request = $service->create($nb119, [
+                'itp_item_id' => $items[$activity]->id, 'hull_unit_id' => $unit($unitCode)?->id, 'work_package_id' => $package($unitCode)?->id,
+                'location' => 'Block assembly hall A', 'requested_for' => now()->addDays(2)->toDateTimeString(),
+            ], $yard);
+            $request->forceFill(['requested_for' => now()->subDays($daysAgo)->setTime(9, 0), 'status' => 'confirmed'])->save();
+            foreach ($signatures as $party => [$result, $comments]) {
+                $service->sign($request, $party, $result, $comments, $party === 'yard_qc' ? $yard : $members[$party]);
+            }
+
+            return $request;
+        };
+
+        $call('Fit-up of floors and girders', 'B210', 12, ['yard_qc' => ['accepted', null], 'owner' => ['accepted_with_comments', 'Check the root gap at FR68 before welding.']]);
+        $call('NDT of block butts', 'B210', 2, ['yard_qc' => ['accepted', null], 'owner' => ['accepted', null]]);
+        $call('Fit-up of floors and girders', 'B321', 9, ['yard_qc' => ['accepted', null], 'owner' => ['rejected', 'Misalignment 4 mm at FR70, beyond IACS Rec. 47.']]);
+        $call('Fit-up of floors and girders', 'B321', 7, ['yard_qc' => ['accepted', null], 'owner' => ['accepted', null]]);
+
+        // The hold point: B210's package reaches "Blasting to Sa 2½".
+        $b210 = $package('B210');
+        if ($b210) {
+            $step = \App\Models\BatchStep::whereHas('batch', fn ($q) => $q->where('work_order_id', $b210->work_order_id))->where('name', 'Blasting to Sa 2½')->first();
+            if ($step) {
+                $service->reachStep($step);
+            } else {
+                $request = $service->create($nb119, [
+                    'itp_item_id' => $items['Block inspection before blasting']->id, 'hull_unit_id' => $unit('B210')?->id, 'work_package_id' => $b210->id,
+                    'location' => 'Block assembly hall A', 'requested_for' => now()->addDay()->addHour()->toDateTimeString(),
+                    'notes' => 'Raised by the hold point at "Blasting to Sa 2½".',
+                ], $yard);
+                $issue = app(\App\Shipbuilding\Services\PackageIssues::class)->raise('HOLD_POINT', $b210,
+                    'Hold point: Block inspection before blasting ('.$request->request_no.')',
+                    'Work stops at "Blasting to Sa 2½" until Yard QC, Class accept inspection '.$request->request_no.'.', $yard, ['hull_unit_id' => $b210->hull_unit_id]);
+                $request->forceFill(['hold_issue_id' => $issue->id])->save();
+            }
+        }
     }
 
     // ── NDT and dimensional control (Shipbuilding Phase 3c) ──────────────────

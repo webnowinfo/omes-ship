@@ -8,6 +8,8 @@ use App\Shipbuilding\Http\Controllers\FacilityController;
 use App\Shipbuilding\Http\Controllers\FacilityPlannerController;
 use App\Shipbuilding\Http\Controllers\FormingController;
 use App\Shipbuilding\Http\Controllers\HullController;
+use App\Shipbuilding\Http\Controllers\InspectionController;
+use App\Shipbuilding\Http\Controllers\ItpController;
 use App\Shipbuilding\Http\Controllers\MilestoneController;
 use App\Shipbuilding\Http\Controllers\NdtController;
 use App\Shipbuilding\Http\Controllers\NestController;
@@ -224,3 +226,21 @@ Route::post('dimensional-checks/{dimensional_check}/points', [DimensionalControl
 Route::post('dimensional-checks/{dimensional_check}/import', [DimensionalController::class, 'import'])->name('dimensional-checks.import');
 Route::post('dimensional-checks/{dimensional_check}/complete', [DimensionalController::class, 'complete'])->name('dimensional-checks.complete');
 Route::delete('dimensional-points/{dimensional_point}', [DimensionalController::class, 'destroyPoint'])->name('dimensional-points.destroy');
+
+// Phase 3d — ITP templates, inspection requests, hold points, external parties.
+Route::get('itp-templates', [ItpController::class, 'index'])->name('itp-templates.index');
+Route::post('itp-templates', [ItpController::class, 'store'])->name('itp-templates.store');
+Route::get('itp-templates/{itp_template}', [ItpController::class, 'show'])->name('itp-templates.show');
+Route::put('itp-templates/{itp_template}', [ItpController::class, 'update'])->name('itp-templates.update');
+Route::delete('itp-templates/{itp_template}', [ItpController::class, 'destroy'])->name('itp-templates.destroy');
+Route::post('itp-templates/{itp_template}/items', [ItpController::class, 'storeItem'])->name('itp-templates.items.store');
+Route::put('itp-items/{itp_item}', [ItpController::class, 'updateItem'])->name('itp-items.update');
+Route::delete('itp-items/{itp_item}', [ItpController::class, 'destroyItem'])->name('itp-items.destroy');
+Route::get('projects/{project}/inspections', [InspectionController::class, 'index'])->name('projects.inspections.index');
+Route::post('projects/{project}/inspections', [InspectionController::class, 'store'])->name('projects.inspections.store');
+Route::post('inspections/{inspection_request}/confirm', [InspectionController::class, 'confirm'])->name('inspections.confirm');
+Route::post('inspections/{inspection_request}/postpone', [InspectionController::class, 'postpone'])->name('inspections.postpone');
+Route::post('inspections/{inspection_request}/cancel', [InspectionController::class, 'cancel'])->name('inspections.cancel');
+Route::post('inspections/{inspection_request}/sign', [InspectionController::class, 'sign'])->name('inspections.sign');
+Route::post('projects/{project}/members', [InspectionController::class, 'storeMember'])->name('projects.members.store');
+Route::delete('project-members/{project_member}', [InspectionController::class, 'destroyMember'])->name('project-members.destroy');

@@ -83,6 +83,30 @@ class ShipbuildingServiceProvider extends ServiceProvider
             }
         });
 
+        // Hold points: a work package starting a routing step that an ITP item
+        // holds calls the inspection and stops the package (Phase 3d). Never
+        // allowed to break the step change itself.
+        \App\Models\BatchStep::updated(function (\App\Models\BatchStep $step) {
+            if (! $step->wasChanged('status') || $step->status !== \App\Models\BatchStep::STATUS_IN_PROGRESS || ! ModuleRegistry::isModuleEnabled(self::TAB)) {
+                return;
+            }
+            try {
+                app(Services\InspectionService::class)->reachStep($step);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
+
+        // Class surveyors and owner representatives land in their portal, not the admin.
+        $filters->addFilter('auth.landing_url', function ($url, array $context) {
+            $user = $context['user'] ?? null;
+
+            return $user && ! $user->hasRole('Admin') && $user->hasAnyRole(array_values(Models\ProjectMember::ROLES))
+                && ModuleRegistry::isModuleEnabled(self::TAB)
+                ? route('shipbuilding.portal.index')
+                : null;
+        });
+
         // Weekly earned-value snapshots for the S-curve (Monday morning, before
         // the planning meeting). Runs under the existing `schedule:run`.
         if ($this->app->runningInConsole()) {
@@ -97,6 +121,12 @@ class ShipbuildingServiceProvider extends ServiceProvider
                 ->prefix('admin/shipbuilding')
                 ->as('admin.shipbuilding.')
                 ->group(base_path('routes/shipbuilding.php'));
+
+            // The external parties' portal: its own middleware, no admin tab.
+            Route::middleware(['web', 'auth', Http\Middleware\PortalAccess::class])
+                ->prefix('shipbuilding-portal')
+                ->as('shipbuilding.portal.')
+                ->group(base_path('routes/shipbuilding-portal.php'));
         }
     }
 }

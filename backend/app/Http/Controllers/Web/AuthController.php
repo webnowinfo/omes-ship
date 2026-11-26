@@ -215,6 +215,12 @@ class AuthController extends Controller
      */
     protected function dashboardUrl($user): string
     {
+        // An extension may send its own kind of user elsewhere (e.g. the
+        // shipbuilding portal for class surveyors and owner representatives).
+        if ($landing = app(\App\Extension\FilterRegistry::class)->filter('auth.landing_url', null, ['user' => $user])) {
+            return $landing;
+        }
+
         if ($user->hasRole('Admin')) {
             return route('admin.dashboard');
         }
