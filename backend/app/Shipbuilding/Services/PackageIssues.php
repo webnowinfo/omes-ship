@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\WorkOrder;
 use App\Services\IssueService;
 use App\Shipbuilding\Models\HullUnit;
+use App\Shipbuilding\Models\IssueLink;
 use App\Shipbuilding\Models\WorkPackage;
 
 /**
@@ -52,18 +53,29 @@ class PackageIssues
         return null;
     }
 
-    /** Raise a blocking issue of `$type` on the package's work order. */
-    public function raise(string $type, WorkPackage $package, string $title, string $description, ?User $by): Issue
+    /**
+     * Raise a blocking issue of `$type` on the package's work order, linked
+     * (`$link`: hull_unit_id, weld_joint_id, system_id) to what it concerns.
+     */
+    public function raise(string $type, WorkPackage $package, string $title, string $description, ?User $by, array $link = []): Issue
     {
         [$name, $severity] = self::TYPES[$type] ?? [$type, 'HIGH'];
         $issueType = IssueType::firstOrCreate(['code' => $type], ['name' => $name, 'severity' => $severity, 'is_blocking' => true, 'is_active' => true]);
 
-        return $this->issues->createIssue([
+        $issue = $this->issues->createIssue([
             'work_order_id' => $package->work_order_id,
             'issue_type_id' => $issueType->id,
             'title' => $title,
             'description' => $description,
             'reported_by_id' => $by?->id,
         ]);
+        IssueLink::create([
+            'issue_id' => $issue->id, 'project_id' => $package->project_id,
+            'hull_unit_id' => $link['hull_unit_id'] ?? $package->hull_unit_id,
+            'weld_joint_id' => $link['weld_joint_id'] ?? null,
+            'system_id' => $link['system_id'] ?? null,
+        ]);
+
+        return $issue;
     }
 }

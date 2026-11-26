@@ -376,8 +376,8 @@ class ShipyardDemoSeederTest extends TestCase
         $joints = \App\Shipbuilding\Models\WeldJoint::where('project_id', $project->id)->get()->keyBy('joint_no');
 
         $this->assertCount(15, $joints);
-        $this->assertSame('vt_accepted', $joints['W-210-02-B1']->status);
-        $this->assertSame('vt_accepted', $joints['W-210-03-B1']->status, 'repaired and accepted again');
+        $this->assertSame('accepted', $joints['W-210-02-B1']->status, 'UT-examined by the 3c demo');
+        $this->assertSame('ndt_pending', $joints['W-210-03-B1']->status, 'repaired, VT accepted, then on the UT extension request');
         $this->assertSame(1, $joints['W-210-03-B1']->repair_count);
         $this->assertTrue(\App\Shipbuilding\Models\WeldRecord::where('weld_joint_id', $joints['W-210-03-B1']->id)->where('is_repair', true)->exists());
         $this->assertTrue(\App\Models\Issue::where('title', 'like', '%W-210-03-B1%')->exists());
@@ -388,6 +388,25 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertCount(0, app(\App\Shipbuilding\Services\WeldRecordService::class)->wpsOptions($joints['W-210-01-B1'], $marek));
         $adam = \App\Models\Worker::where('code', 'SY-W-001')->firstOrFail();
         $this->assertCount(1, app(\App\Shipbuilding\Services\WeldRecordService::class)->wpsOptions($joints['W-210-02-B3'], $adam));
+    }
+
+    public function test_ndt_found_porosity_extended_the_sample_and_a_block_is_out_of_tolerance(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+        $project = Project::where('code', 'NB-119')->firstOrFail();
+        $requests = \App\Shipbuilding\Models\NdtRequest::where('project_id', $project->id)->get()->keyBy('request_no');
+        $joint = fn (string $no) => \App\Shipbuilding\Models\WeldJoint::where('project_id', $project->id)->where('joint_no', $no)->firstOrFail();
+
+        $this->assertEqualsCanonicalizing(['NDT-UT-001', 'NDT-UT-002', 'NDT-MT-001'], $requests->keys()->all());
+        $this->assertSame($requests['NDT-UT-001']->id, $requests['NDT-UT-002']->extension_of_id);
+        $this->assertSame('repair', $joint('W-210-02-B2')->status);
+        $this->assertSame('ndt_pending', $joint('W-210-03-B1')->status, 'on the extension request');
+        $this->assertSame('accepted', $joint('W-210-02-F1')->status);
+
+        $checks = \App\Shipbuilding\Models\DimensionalCheck::where('project_id', $project->id)->get()->keyBy('stage');
+        $this->assertSame('accepted', $checks['panel']->result);
+        $this->assertSame('rejected', $checks['block']->result);
+        $this->assertTrue(\App\Shipbuilding\Models\IssueLink::whereHas('issue', fn ($q) => $q->where('title', 'like', 'Dimensional check of B210%'))->exists());
     }
 
     public function test_reseeding_is_idempotent(): void
@@ -439,6 +458,10 @@ class ShipyardDemoSeederTest extends TestCase
             'continuity_log' => DB::table('sb_welder_continuity')->count(),
             'weld_joints' => DB::table('sb_weld_joints')->count(),
             'weld_records' => DB::table('sb_weld_records')->count(),
+            'ndt_requests' => DB::table('sb_ndt_requests')->count(),
+            'ndt_results' => DB::table('sb_ndt_results')->count(),
+            'dimensional_points' => DB::table('sb_dimensional_points')->count(),
+            'issue_links' => DB::table('sb_issue_links')->count(),
         ];
     }
 }

@@ -197,7 +197,22 @@ export default function HullExplorer() {
                                 <Link href={`/admin/shipbuilding/traceability?type=unit&project=${project.id}&q=${encodeURIComponent(detail.code)}`} className="text-om-ink underline">{__('Steel certificates')}</Link>
                                 {' · '}
                                 <Link href={`/admin/shipbuilding/projects/${project.id}/welds?unit=${detail.id}`} className="text-om-ink underline">{__('Weld map')}</Link>
+                                {' · '}
+                                <Link href={`/admin/shipbuilding/hull-units/${detail.id}/dimensional`} className="text-om-ink underline">{__('Dimensional control')}</Link>
                             </p>
+                            <h3 className="text-[13.5px] font-semibold text-om-ink mb-1">{__('Non-conformances')}</h3>
+                            {(detail.issues ?? []).length === 0
+                                ? <p className="text-[12.5px] text-om-faint mb-4">{__('None recorded for this unit.')}</p>
+                                : (
+                                    <ul className="mb-4 divide-y divide-om-line text-[12.5px]">
+                                        {detail.issues.map((i) => (
+                                            <li key={i.id} className="py-1.5">
+                                                <Link href={`/admin/issues/${i.id}/actions`} className={['RESOLVED', 'CLOSED'].includes(i.status) ? 'text-om-muted underline' : 'text-om-ink underline'}>{i.title}</Link>
+                                                <div className="text-om-faint">{[i.type, i.joint_no, i.reported_at, i.status].filter(Boolean).join(' · ')}</div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
                             <h3 className="text-[13.5px] font-semibold text-om-ink mb-1">{__('Work packages')}</h3>
                             {detail.work_packages.length === 0
                                 ? <p className="text-[12.5px] text-om-faint">{__('No work package is linked to this unit.')}</p>

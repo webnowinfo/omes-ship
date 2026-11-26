@@ -57,6 +57,15 @@ class HullController extends Controller
             'weights' => $this->units->weights($hullUnit),
             'flagged_parts' => Part::where('project_id', $hullUnit->project_id)->whereNotNull('revision_flag_at')
                 ->whereIn('hull_unit_id', HullUnit::inSubtreeOf($hullUnit)->select('id'))->count(),
+            // Non-conformances of the unit and everything under it (weld defects, deviations, drawing changes), open first.
+            'issues' => \App\Shipbuilding\Models\IssueLink::with('issue.issueType:id,code', 'joint:id,joint_no')
+                ->whereIn('hull_unit_id', HullUnit::inSubtreeOf($hullUnit)->select('id'))->latest('id')->limit(30)->get()
+                ->filter(fn ($l) => $l->issue)
+                ->sortBy(fn ($l) => in_array($l->issue->status, [\App\Models\Issue::STATUS_RESOLVED, \App\Models\Issue::STATUS_CLOSED], true) ? 1 : 0)
+                ->map(fn ($l) => [
+                    'id' => $l->issue->id, 'title' => $l->issue->title, 'status' => $l->issue->status, 'type' => $l->issue->issueType?->code,
+                    'joint_no' => $l->joint?->joint_no, 'reported_at' => $l->issue->reported_at?->toDateString(),
+                ])->values(),
             'work_packages' => WorkPackage::with('workOrder:id,order_no,description,status')
                 ->where('hull_unit_id', $hullUnit->id)->get()
                 ->map(fn ($p) => ['id' => $p->id, 'order_no' => $p->workOrder?->order_no, 'description' => $p->workOrder?->description, 'stage' => $p->stage, 'status' => $p->workOrder?->status]),

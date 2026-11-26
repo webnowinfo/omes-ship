@@ -17,6 +17,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **NDT, dimensional control and non-conformance links (Shipbuilding Phase 3c).**
+  - **NDT tab:** lists the backlog per method of joints that passed visual inspection
+    but are not yet examined, and creates requests from it. Extent is the share of
+    each joint's length to examine.
+  - **Results:** only an inspector qualified for the method can record them. A
+    rejection names the ISO 6520-1 imperfection, sends the joint to repair and blocks
+    its package. A rejected sample adds further joints by the same welder and WPS to
+    an extension request; the number is set per project.
+  - **Dimensional control per hull unit:** points are typed or pasted from the
+    total-station export, and an instrument past its calibration date is refused.
+    Points out of tolerance block the erection package.
+  - **Hull explorer:** lists each unit's non-conformances.
 - **Weld map, weld records and the weld station (Shipbuilding Phase 3b).**
   - **Weld map tab:** each project's weld joints by hull unit, with type, thickness,
     position, WPS and required NDT. Material group and thickness come from the parts

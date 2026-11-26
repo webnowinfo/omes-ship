@@ -916,6 +916,33 @@ Per party (`sb_inspection_request_parties`): `party` (`yard_qc`, `owner`, `class
   - the 15 mm bottom-shell butts need 136 FCAW, which nobody may weld today, so they wait fitted;
   - W-210-03-B1 failed VT (undercut), blocked the B210 package, and was repaired and accepted again.
 
+**Phase 3c — NDT, dimensional control, issue links**
+
+- **Tables:**
+  - `sb_ndt_requests`, `sb_ndt_request_joints` (with `extent_mm`) and `sb_ndt_results` as specified;
+  - results also record the inspector's qualification and are never edited or deleted;
+  - a request records `extension_of_id`;
+  - `sb_dimensional_checks` and `sb_dimensional_points`, with `completed_at` on checks;
+  - `sb_issue_links`, where `system_id` gets its FK in Phase 4;
+  - `sb_projects.ndt_extension_joints` (default 2).
+- **Decision — NDT extent is a share of the joint's length.** UT 10 % of a 6 m butt is a 600 mm request, the default the yard can change per joint. A joint examined over less than its full length counts as **sampled**.
+- **Due for a method:** the joint passed VT, its requirements name the method, it has no accepted result for the method *after its last weld* (so a repair is examined again), and it isn't on an open request. The project's **NDT** tab shows this backlog per method (the Phase 3 KPI) and creates a request from the joints the yard ticks.
+- **Inspector:** must hold a valid NDT-category qualification whose type code or name names the method. `NDT_UT2` names UT, and PAUT does not count as UT.
+- **Results:**
+  - **Accepted:** the joint is accepted once every required non-VT method is.
+  - **Rejected:** needs the ISO 6520-1 imperfection number. The joint goes to repair, and a blocking `WELD_DEFECT` issue is linked to the unit and joint.
+  - A request is in progress after its first result and reported when every joint has one. One without results can be withdrawn, and its joints go back to waiting.
+- **Decision 11 — sampling extension:** when a *sampled* joint is rejected, `ndt_extension_joints` further joints are put on a new request (`extension_of_id`). They are welded by the same welder(s) on the same WPS and not yet examined by that method. The number is set on the NDT tab, and 0 switches the extension off.
+- **Dimensional control** (`/hull-units/{unit}/dimensional`, linked from the hull explorer):
+  - A check is refused with an instrument that is out of service or past its next calibration date (core `Tool.next_service_at`) on the measuring day.
+  - Points are typed in or pasted from the total-station export, one per line as `name;nominal;measured;tol-;tol+`. Header lines are skipped and decimal commas accepted. Deviation and "within" are derived on save, with tolerances as magnitudes.
+  - **Complete check** derives the result. A rejected check raises `DIM_DEVIATION` on the unit's **erection** package, walking up to the ring the block goes into, or else on its open package. A completed check is locked.
+- **Issue links:** every issue a shipbuilding rule raises (DRAWING_REV, WELD_DEFECT, DIM_DEVIATION, and HOLD_POINT in 3d) gets an `sb_issue_links` row. The hull explorer lists the non-conformances of a unit and its subtree, open first, each linking to the core issue and corrective-action page.
+- **Demo data:**
+  - `NDT-UT-001` sampled two butts. W-210-02-B2 was rejected for porosity (2011), went to repair, blocked the package, and created the extension request `NDT-UT-002`.
+  - `NDT-MT-001` cleared the panel 02 fillets.
+  - Panel P210-02 is within tolerance. Block B210 has a point 9 mm out, which blocks ring R3's erection package.
+
 ---
 
 ## 6. Phase 4 — outfitting and installation

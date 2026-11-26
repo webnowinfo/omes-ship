@@ -72,7 +72,7 @@ class HullUnit extends Model
     /** Children and parts go with a unit into the trash, all the way down. */
     public function softDeleteCascades(): array
     {
-        return [[self::class, 'parent_id'], [Part::class, 'hull_unit_id'], [WeldJoint::class, 'hull_unit_id']];
+        return [[self::class, 'parent_id'], [Part::class, 'hull_unit_id'], [WeldJoint::class, 'hull_unit_id'], [DimensionalCheck::class, 'hull_unit_id']];
     }
 
     public function project(): BelongsTo

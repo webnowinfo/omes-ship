@@ -1,6 +1,7 @@
 <?php
 
 use App\Shipbuilding\Http\Controllers\CuttingStationController;
+use App\Shipbuilding\Http\Controllers\DimensionalController;
 use App\Shipbuilding\Http\Controllers\DrawingController;
 use App\Shipbuilding\Http\Controllers\ErectionController;
 use App\Shipbuilding\Http\Controllers\FacilityController;
@@ -8,6 +9,7 @@ use App\Shipbuilding\Http\Controllers\FacilityPlannerController;
 use App\Shipbuilding\Http\Controllers\FormingController;
 use App\Shipbuilding\Http\Controllers\HullController;
 use App\Shipbuilding\Http\Controllers\MilestoneController;
+use App\Shipbuilding\Http\Controllers\NdtController;
 use App\Shipbuilding\Http\Controllers\NestController;
 use App\Shipbuilding\Http\Controllers\PartController;
 use App\Shipbuilding\Http\Controllers\ProductionController;
@@ -207,3 +209,18 @@ Route::get('weld-station', [WeldStationController::class, 'index'])->name('weld-
 Route::get('weld-station/joint', [WeldStationController::class, 'joint'])->name('weld-station.joint');
 Route::get('weld-station/worker', [WeldStationController::class, 'worker'])->name('weld-station.worker');
 Route::post('weld-station/joints/{weld_joint}/options', [WeldStationController::class, 'options'])->name('weld-station.options');
+
+// Phase 3c — NDT requests and results, dimensional control.
+Route::get('projects/{project}/ndt', [NdtController::class, 'index'])->name('projects.ndt.index');
+Route::post('projects/{project}/ndt', [NdtController::class, 'store'])->name('projects.ndt.store');
+Route::put('projects/{project}/ndt-settings', [NdtController::class, 'settings'])->name('projects.ndt.settings');
+Route::get('ndt-requests/{ndt_request}', [NdtController::class, 'show'])->name('ndt-requests.show');
+Route::delete('ndt-requests/{ndt_request}', [NdtController::class, 'destroy'])->name('ndt-requests.destroy');
+Route::post('ndt-requests/{ndt_request}/results', [NdtController::class, 'storeResult'])->name('ndt-requests.results.store');
+Route::get('hull-units/{hull_unit}/dimensional', [DimensionalController::class, 'index'])->name('hull-units.dimensional.index');
+Route::post('hull-units/{hull_unit}/dimensional', [DimensionalController::class, 'store'])->name('hull-units.dimensional.store');
+Route::delete('dimensional-checks/{dimensional_check}', [DimensionalController::class, 'destroy'])->name('dimensional-checks.destroy');
+Route::post('dimensional-checks/{dimensional_check}/points', [DimensionalController::class, 'storePoint'])->name('dimensional-checks.points.store');
+Route::post('dimensional-checks/{dimensional_check}/import', [DimensionalController::class, 'import'])->name('dimensional-checks.import');
+Route::post('dimensional-checks/{dimensional_check}/complete', [DimensionalController::class, 'complete'])->name('dimensional-checks.complete');
+Route::delete('dimensional-points/{dimensional_point}', [DimensionalController::class, 'destroyPoint'])->name('dimensional-points.destroy');

@@ -46,7 +46,7 @@ class Project extends Model
     {
         return [
             [Milestone::class, 'project_id'], [WorkPackage::class, 'project_id'], [FacilityReservation::class, 'project_id'],
-            [HullUnit::class, 'project_id'], [Nest::class, 'project_id'], [Drawing::class, 'project_id'],
+            [HullUnit::class, 'project_id'], [Nest::class, 'project_id'], [Drawing::class, 'project_id'], [NdtRequest::class, 'project_id'],
         ];
     }
 

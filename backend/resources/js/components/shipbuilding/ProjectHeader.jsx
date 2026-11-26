@@ -11,6 +11,7 @@ const TABS = [
     { key: 'parts', label: 'Parts', href: (id) => `/admin/shipbuilding/projects/${id}/parts` },
     { key: 'nests', label: 'Nests', href: (id) => `/admin/shipbuilding/projects/${id}/nests` },
     { key: 'welds', label: 'Weld map', href: (id) => `/admin/shipbuilding/projects/${id}/welds` },
+    { key: 'ndt', label: 'NDT', href: (id) => `/admin/shipbuilding/projects/${id}/ndt` },
     { key: 'erection', label: 'Erection', href: (id) => `/admin/shipbuilding/projects/${id}/erection` },
     { key: 'drawings', label: 'Drawings', href: (id) => `/admin/shipbuilding/projects/${id}/drawings` },
     { key: 'production', label: 'Production', href: (id) => `/admin/shipbuilding/projects/${id}/production` },
@@ -38,7 +39,7 @@ export default function ProjectHeader({ project, active, actions = null }) {
                 </div>
                 {actions}
             </div>
-            <nav className="flex gap-5 mt-3 -mb-px">
+            <nav className="flex gap-5 mt-3 -mb-px overflow-x-auto whitespace-nowrap">
                 {TABS.map((tab) => (
                     <Link
                         key={tab.key}

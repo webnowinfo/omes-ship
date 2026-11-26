@@ -100,6 +100,7 @@ class DrawingChangeService
                 'parts' => $parts->pluck('part_no')->sort(SORT_NATURAL)->implode(', '),
             ]),
             $by,
+            ['hull_unit_id' => $unit->id],
         );
     }
 }

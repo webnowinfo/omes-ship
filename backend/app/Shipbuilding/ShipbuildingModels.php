@@ -36,5 +36,9 @@ final class ShipbuildingModels
         'sb_wps' => Models\Wps::class,
         'sb_weld_joints' => Models\WeldJoint::class,
         'sb_weld_records' => Models\WeldRecord::class,
+        'sb_ndt_requests' => Models\NdtRequest::class,
+        'sb_ndt_request_joints' => Models\NdtRequestJoint::class,
+        'sb_dimensional_checks' => Models\DimensionalCheck::class,
+        'sb_dimensional_points' => Models\DimensionalPoint::class,
     ];
 }

@@ -130,6 +130,63 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedErectionAndDrawings();
         $this->seedWelding();
         $this->seedWelds();
+        $this->seedNdtAndDimensional();
+    }
+
+    // ── NDT and dimensional control (Shipbuilding Phase 3c) ──────────────────
+
+    /**
+     * Anna (UT and MT level 2) examines B210:
+     *  - NDT-UT-001 samples 10 % of two butts of panel 02. W-210-02-B2 shows
+     *    porosity, goes to repair and blocks the package; because it was a
+     *    sample, NDT-UT-002 extends to Adam's other butt on the same WPS
+     *    (W-210-03-B1), still to be examined.
+     *  - NDT-MT-001 clears the panel 02 fillets, which are then accepted.
+     * Dimensional control: panel P210-02 within tolerance; block B210 has one
+     * point 9 mm out, which blocks the ring R3 erection package it goes into.
+     */
+    private function seedNdtAndDimensional(): void
+    {
+        $project = Project::where('code', 'NB-119')->first();
+        if (! $project || \App\Shipbuilding\Models\NdtRequest::where('project_id', $project->id)->exists()) {
+            return;
+        }
+        $ndt = app(\App\Shipbuilding\Services\NdtService::class);
+        $user = User::orderBy('id')->first();
+        $anna = Worker::where('code', 'SY-W-006')->value('id');
+        $joint = fn (string $no) => \App\Shipbuilding\Models\WeldJoint::where('project_id', $project->id)->where('joint_no', $no)->first();
+        $line = fn (string $no) => ($j = $joint($no)) ? ['weld_joint_id' => $j->id, 'extent_mm' => $ndt->extentMm($j, 'UT') ?? $ndt->extentMm($j, 'MT')] : null;
+        if (! $anna || ! $joint('W-210-02-B1')) {
+            return;
+        }
+
+        $ut = $ndt->createRequest($project, 'UT', array_values(array_filter([$line('W-210-02-B1'), $line('W-210-02-B2')])), $user);
+        $ndt->recordResult($ut, ['weld_joint_id' => $joint('W-210-02-B1')->id, 'inspector_worker_id' => $anna, 'result' => 'accepted', 'report_no' => 'UT-2026-0412', 'examined_at' => now()->subDays(2)], $user);
+        $ndt->recordResult($ut, ['weld_joint_id' => $joint('W-210-02-B2')->id, 'inspector_worker_id' => $anna, 'result' => 'rejected', 'defect_code' => '2011',
+            'defect_position_mm' => 120, 'defect_length_mm' => 35, 'report_no' => 'UT-2026-0412', 'examined_at' => now()->subDays(2)], $user);
+
+        $mt = $ndt->createRequest($project, 'MT', array_values(array_filter([$line('W-210-02-F1'), $line('W-210-02-F2')])), $user);
+        foreach (['W-210-02-F1', 'W-210-02-F2'] as $no) {
+            $ndt->recordResult($mt, ['weld_joint_id' => $joint($no)->id, 'inspector_worker_id' => $anna, 'result' => 'accepted', 'report_no' => 'MT-2026-0188', 'examined_at' => now()->subDay()], $user);
+        }
+
+        $dims = app(\App\Shipbuilding\Services\DimensionalService::class);
+        $tool = \App\Models\Tool::where('code', 'TL-SY-TOTALSTN')->value('id');
+        foreach ([
+            ['P210-02', 'panel', 5, "Point;Nominal;Measured;Tol-;Tol+\nP02-L-AFT;6000;6002;3;3\nP02-L-FWD;6000;5999;3;3\nP02-B-AFT;11400;11403;4;4\nP02-B-FWD;11400;11398;4;4\nP02-DIAG;12890;12894;5;5"],
+            ['B210', 'block', 1, "FR62-CL;0;1;5;5\nFR62-P;7800;7804;5;5\nFR62-S;7800;7797;5;5\nFR74-CL;0;-2;5;5\nFR74-P;7800;7809;5;5\nFR74-S;7800;7802;5;5\nFR68-IB-H;1500;1503;4;4"],
+        ] as [$code, $stage, $daysAgo, $csv]) {
+            $unit = HullUnit::where('project_id', $project->id)->where('code', $code)->first();
+            if (! $unit) {
+                continue;
+            }
+            $check = \App\Shipbuilding\Models\DimensionalCheck::create([
+                'project_id' => $project->id, 'hull_unit_id' => $unit->id, 'stage' => $stage, 'measured_at' => now()->subDays($daysAgo)->setTime(7, 30),
+                'measured_by_worker_id' => Worker::where('code', 'SY-W-007')->value('id'), 'tool_id' => $tool, 'report_ref' => "DC-{$code}-".now()->subDays($daysAgo)->format('Ymd').'.csv',
+            ]);
+            $dims->import($check, $csv);
+            $dims->complete($check, $user);
+        }
     }
 
     // ── Weld map and weld records (Shipbuilding Phase 3b) ────────────────────

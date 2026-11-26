@@ -167,6 +167,7 @@ class WeldRecordService
                     __(':method reject on joint :joint (R:n)', ['method' => $method, 'joint' => $joint->joint_no, 'n' => $joint->repair_count]),
                     __('Joint :joint of :unit was rejected: :reason. Repair it to the WPS and examine it again.', ['joint' => $joint->joint_no, 'unit' => $unit->code, 'reason' => $reason]),
                     $by,
+                    ['hull_unit_id' => $unit->id, 'weld_joint_id' => $joint->id],
                 );
             }
         });
