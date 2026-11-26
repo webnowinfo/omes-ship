@@ -47,7 +47,11 @@ class ShipbuildingServiceProvider extends ServiceProvider
         // Shipbuilding imports on Admin → Import — only while the module is on,
         // so a plant that never builds ships is not offered vessel imports.
         $filters->addFilter('import.entities', fn (array $entities) => ModuleRegistry::isModuleEnabled(self::TAB)
-            ? [...$entities, Importers\VesselImporter::class, Importers\ProjectImporter::class, Importers\MilestoneImporter::class]
+            ? [
+                ...$entities,
+                Importers\VesselImporter::class, Importers\ProjectImporter::class, Importers\MilestoneImporter::class,
+                Importers\HullUnitImporter::class, Importers\PartImporter::class,
+            ]
             : $entities);
 
         // Deletable shipbuilding entities join the Trash page and the

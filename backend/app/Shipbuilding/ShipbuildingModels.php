@@ -24,5 +24,8 @@ final class ShipbuildingModels
         'sb_facilities' => Models\Facility::class,
         'sb_facility_reservations' => Models\FacilityReservation::class,
         'sb_work_package_trade_hours' => Models\WorkPackageTradeHours::class,
+        'sb_unit_levels' => Models\UnitLevel::class,
+        'sb_hull_units' => Models\HullUnit::class,
+        'sb_parts' => Models\Part::class,
     ];
 }

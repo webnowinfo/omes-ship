@@ -32,10 +32,13 @@ use App\Models\WorkOrderPlacement;
 use App\Models\Workstation;
 use App\Shipbuilding\Models\Facility;
 use App\Shipbuilding\Models\FacilityReservation;
+use App\Shipbuilding\Models\HullUnit;
+use App\Shipbuilding\Models\Part;
 use App\Shipbuilding\Models\ProgressSnapshot;
 use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\QualificationType;
 use App\Shipbuilding\Models\Trade;
+use App\Shipbuilding\Models\UnitLevel;
 use App\Shipbuilding\Models\Vessel;
 use App\Shipbuilding\Models\VesselType;
 use App\Shipbuilding\Models\WorkerProfile;
@@ -43,6 +46,7 @@ use App\Shipbuilding\Models\WorkerQualification;
 use App\Shipbuilding\Models\WorkPackage;
 use App\Shipbuilding\Models\WorkPackageTradeHours;
 use App\Shipbuilding\Models\WpDependency;
+use App\Shipbuilding\Services\HullUnitService;
 use App\Shipbuilding\Services\ProgressService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -113,6 +117,96 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedWorkPackages();
         $this->seedFacilities();
         $this->seedProgress();
+        $this->seedHull();
+    }
+
+    // ── Hull breakdown and parts (Shipbuilding Phase 2B-a) ───────────────────
+
+    /**
+     * NB-118 and its sister NB-119: hull → ring sections → the blocks the
+     * demo's work orders name → panels of the double-bottom block → parts cut
+     * from the yard's AH36 plate and HP profiles. The tug NB-121 skips the
+     * ring and block levels and goes straight from hull to panels. Work
+     * packages are linked to the block or ring their description names.
+     */
+    private function seedHull(): void
+    {
+        $levels = [];
+        foreach ([
+            'HULL' => ['Hull', 0, false], 'RING' => ['Ring section', 1, true],
+            'BLOCK' => ['Block', 2, false], 'PANEL' => ['Panel', 3, false],
+        ] as $code => [$name, $depth, $erection]) {
+            $levels[$code] = UnitLevel::updateOrCreate(['code' => $code], ['name' => $name, 'depth' => $depth, 'is_erection_unit' => $erection]);
+        }
+
+        $service = app(HullUnitService::class);
+        $unit = function (Project $project, string $code, ?HullUnit $parent, string $level, array $attributes = []) use ($service, $levels) {
+            $data = ['code' => $code, 'level_id' => $levels[$level]->id, 'parent_id' => $parent?->id, 'status' => 'planned', ...$attributes];
+            $existing = HullUnit::where('project_id', $project->id)->where('code', $code)->first();
+
+            return $existing ? $service->update($existing, $data)->refresh() : $service->create($project, $data);
+        };
+
+        $plate = Material::where('code', 'MAT-PL-AH36-12')->value('id');
+        $plate15 = Material::where('code', 'MAT-PL-AH36-15')->value('id');
+        $profile = Material::where('code', 'MAT-HP-200')->value('id');
+
+        foreach (['NB-118' => true, 'NB-119' => false] as $code => $first) {
+            $project = Project::where('code', $code)->first();
+            $status = fn (string $ahead, string $behind) => $first ? $ahead : $behind;
+
+            $hull = $unit($project, 'HULL', null, 'HULL', ['name' => "Hull {$code}", 'net_weight_t' => 1620]);
+            $r1 = $unit($project, 'R1', $hull, 'RING', ['name' => 'Aft ring with engine room', 'frame_from' => '-4', 'frame_to' => '30', 'net_weight_t' => 395, 'gross_weight_t' => 452, 'status' => $status('erected', 'planned')]);
+            $r2 = $unit($project, 'R2', $hull, 'RING', ['name' => 'Cargo hold 1, aft part', 'frame_from' => '30', 'frame_to' => '62', 'net_weight_t' => 360, 'gross_weight_t' => 398, 'status' => $status('erected', 'planned')]);
+            $r3 = $unit($project, 'R3', $hull, 'RING', ['name' => 'Cargo hold 2', 'frame_from' => '62', 'frame_to' => '86', 'net_weight_t' => 412, 'gross_weight_t' => 448, 'status' => $status('assembled', 'planned')]);
+            $unit($project, 'R4', $hull, 'RING', ['name' => 'Cargo hold 1, forward part', 'frame_from' => '86', 'frame_to' => '110', 'net_weight_t' => 298, 'gross_weight_t' => 326]);
+            $unit($project, 'BOW', $hull, 'RING', ['name' => 'Bow section', 'frame_from' => '110', 'frame_to' => 'FP', 'net_weight_t' => 155, 'gross_weight_t' => 171]);
+
+            $unit($project, 'B110', $r1, 'BLOCK', ['name' => 'Engine room double bottom with main-engine seating', 'net_weight_t' => 88, 'gross_weight_t' => 101, 'side' => 'C', 'status' => $status('erected', 'in_fabrication')]);
+            $b210 = $unit($project, 'B210', $r3, 'BLOCK', ['name' => 'Double bottom, cargo hold 2', 'frame_from' => '62', 'frame_to' => '74', 'net_weight_t' => 96.4, 'gross_weight_t' => 104, 'side' => 'C', 'status' => $status('assembled', 'in_fabrication')]);
+            $unit($project, 'B320', $r3, 'BLOCK', ['name' => 'Side block, port', 'net_weight_t' => 64, 'gross_weight_t' => 69, 'side' => 'P', 'status' => $status('painted', 'planned')]);
+            $unit($project, 'B321', $r3, 'BLOCK', ['name' => 'Side block, starboard', 'net_weight_t' => 64, 'gross_weight_t' => 69, 'side' => 'S', 'status' => $status('assembled', 'in_fabrication')]);
+            $unit($project, 'B420', $r3, 'BLOCK', ['name' => 'Main deck block with hatch coaming', 'deck' => 'Main deck', 'net_weight_t' => 71, 'gross_weight_t' => 77, 'status' => $status('assembled', 'in_fabrication')]);
+            $unit($project, 'B610', HullUnit::where('project_id', $project->id)->where('code', 'BOW')->first(), 'BLOCK', ['name' => 'Bow block', 'net_weight_t' => 58, 'gross_weight_t' => 63, 'status' => $status('in_fabrication', 'planned')]);
+
+            // Panels of B210 and their parts: shell and inner-bottom plates, floors, longitudinals.
+            foreach ([['01', 'Bottom shell panel'], ['02', 'Inner bottom panel'], ['03', 'Floors and girders']] as [$n, $name]) {
+                $panel = $unit($project, "P210-{$n}", $b210, 'PANEL', ['name' => $name, 'status' => $status('assembled', 'in_fabrication')]);
+                foreach (range(1, 6) as $i) {
+                    $isProfile = $i > 4;
+                    Part::updateOrCreate(['project_id' => $project->id, 'part_no' => sprintf('210-%s-%03d', $n, $i)], [
+                        'hull_unit_id' => $panel->id,
+                        'drawing_no' => "H-210-{$n}", 'drawing_revision' => 'C',
+                        'part_type' => $isProfile ? 'profile' : 'plate',
+                        'material_id' => $isProfile ? $profile : ($n === '01' ? $plate15 : $plate),
+                        'thickness_mm' => $isProfile ? 10 : ($n === '01' ? 15 : 12),
+                        'length_mm' => $isProfile ? 5400 : 6000, 'width_mm' => $isProfile ? null : 1800 + 100 * $i,
+                        'net_weight_kg' => $isProfile ? 128.9 : round(6 * (1.8 + 0.1 * $i) * ($n === '01' ? 15 : 12) * 7.85, 1),
+                        'quantity' => $isProfile ? 6 : 1,
+                        'needs_forming' => $n === '01' && $i === 1, // the turn of the bilge
+                        'status' => $first ? 'fitted' : ($i <= 2 ? 'cut' : 'planned'),
+                    ]);
+                }
+            }
+        }
+
+        // The tug: one unit, panels straight under the hull.
+        $tug = Project::where('code', 'NB-121')->first();
+        $tugHull = $unit($tug, 'HULL', null, 'HULL', ['name' => 'Hull NB-121', 'net_weight_t' => 238, 'status' => 'in_fabrication']);
+        foreach (['P-KEEL' => 'Keel and bottom', 'P-SKEG' => 'Skeg and nozzle foundations', 'P-SIDE-P' => 'Side shell, port', 'P-SIDE-S' => 'Side shell, starboard', 'P-DECK' => 'Main deck'] as $code => $name) {
+            $unit($tug, $code, $tugHull, 'PANEL', ['name' => $name, 'status' => $code === 'P-KEEL' ? 'assembled' : 'in_fabrication']);
+        }
+
+        // Work packages name the unit they build: "… erection of ring section R3 …", "… block B210 …".
+        foreach (WorkPackage::with('workOrder:id,description')->get() as $package) {
+            $description = (string) $package->workOrder?->description;
+            if (preg_match('/\b(B\d{3})\b/', $description, $m) || preg_match('/ring section (R\d)\b/i', $description, $m)) {
+                $id = HullUnit::where('project_id', $package->project_id)->where('code', strtoupper($m[1]))->value('id');
+                if ($id) {
+                    $package->update(['hull_unit_id' => $id]);
+                }
+            }
+        }
     }
 
     // ── Progress: trade hours, booked hours, weekly history (Phase 1d) ───────

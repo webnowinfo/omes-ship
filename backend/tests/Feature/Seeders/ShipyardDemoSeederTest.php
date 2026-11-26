@@ -247,6 +247,27 @@ class ShipyardDemoSeederTest extends TestCase
         }
     }
 
+    public function test_the_hulls_are_broken_down_to_parts(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+
+        $project = Project::where('code', 'NB-118')->first();
+        $b210 = \App\Shipbuilding\Models\HullUnit::where('project_id', $project->id)->where('code', 'B210')->firstOrFail();
+        $hull = \App\Shipbuilding\Models\HullUnit::where('project_id', $project->id)->where('code', 'HULL')->firstOrFail();
+
+        // B210 sits in ring section R3, under the hull, by materialised path.
+        $this->assertStringStartsWith($hull->path, $b210->path);
+        $this->assertSame(18, \App\Shipbuilding\Models\Part::whereIn('hull_unit_id', \App\Shipbuilding\Models\HullUnit::inSubtreeOf($b210)->select('id'))->count());
+
+        // The tug skips levels: its panels hang straight off the hull.
+        $tug = Project::where('code', 'NB-121')->first();
+        $tugHull = \App\Shipbuilding\Models\HullUnit::where('project_id', $tug->id)->where('code', 'HULL')->first();
+        $this->assertSame(5, $tugHull->children()->count());
+
+        // Work packages point at the unit they build.
+        $this->assertTrue(\App\Shipbuilding\Models\WorkPackage::where('project_id', $project->id)->whereNotNull('hull_unit_id')->exists());
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);
@@ -280,6 +301,8 @@ class ShipyardDemoSeederTest extends TestCase
             'trade_hours' => DB::table('sb_work_package_trade_hours')->count(),
             'activities' => DB::table('employee_activities')->count(),
             'snapshots' => DB::table('sb_progress_snapshots')->count(),
+            'hull_units' => DB::table('sb_hull_units')->count(),
+            'parts' => DB::table('sb_parts')->count(),
         ];
     }
 }

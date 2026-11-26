@@ -17,6 +17,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Hull breakdown and parts (Shipbuilding Phase 2B-a).** Each project gets a **hull
+  breakdown** — hull, ring sections, blocks, panels, in levels the yard defines and may
+  skip (a tug goes straight from hull to panels) — with frames, deck, side, net and gross
+  weight and centre of gravity. The **Hull** tab is a tree that loads one level at a time
+  and shows, for the selected unit, the entered weight next to what its parts and
+  sub-units add up to, flagging a difference over 10 %. Moving a unit takes its whole
+  subtree along; deleting one takes its sub-units and parts into the trash. The **Parts**
+  tab lists fabricated parts (drawing and revision, type, material, dimensions, weight,
+  quantity, forming, status) page by page, for the whole hull or one unit's subtree.
+  Hull units and parts import from CAD lists under *Admin → Import*, and work packages
+  can name the unit they build. The shipyard example company's hulls are broken down to
+  parts.
 - **Progress, S-curve and trade loading (Shipbuilding Phase 1d).** Work package
   progress is now also derived from finished work-order steps (weighted by estimated
   time) or at milestones (0 / 50 / 100 %). The project overview shows **earned value in

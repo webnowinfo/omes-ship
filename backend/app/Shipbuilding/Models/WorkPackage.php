@@ -45,7 +45,7 @@ class WorkPackage extends Model
     protected $table = 'sb_work_packages';
 
     protected $fillable = [
-        'work_order_id', 'project_id', 'stage', 'discipline', 'contractor_company_id', 'budget_hours', 'steel_weight_t',
+        'work_order_id', 'project_id', 'hull_unit_id', 'stage', 'discipline', 'contractor_company_id', 'budget_hours', 'steel_weight_t',
         'progress_method', 'progress_pct', 'quantity_unit', 'planned_quantity', 'done_quantity', 'actual_start_at', 'actual_finish_at',
     ];
 
@@ -85,6 +85,11 @@ class WorkPackage extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function hullUnit(): BelongsTo
+    {
+        return $this->belongsTo(HullUnit::class)->withTrashed();
     }
 
     public function contractor(): BelongsTo

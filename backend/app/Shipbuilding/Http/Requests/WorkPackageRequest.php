@@ -27,6 +27,10 @@ class WorkPackageRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:2000'],
             'line_id' => ['required', 'integer', Rule::exists('lines', 'id')],
             'product_type_id' => [$package ? 'nullable' : 'required', 'integer', Rule::exists('product_types', 'id')],
+            'hull_unit_id' => [
+                'nullable', 'integer',
+                Rule::exists('sb_hull_units', 'id')->where('project_id', $package?->project_id ?? $this->route('project')?->id)->whereNull('deleted_at'),
+            ],
             'stage' => ['required', Rule::in(WorkPackage::STAGES)],
             'discipline' => ['required', Rule::in(WorkPackage::DISCIPLINES)],
             'contractor_company_id' => ['nullable', 'integer', Rule::exists('companies', 'id')],

@@ -506,6 +506,14 @@ Receiving uses the existing material lot flow and inbound `Inspection` with disp
 
 `MaterialSublot` (`parent_lot_id`, `quantity`, `status`) was considered for remnants. It has no dimensions or origin nest, and extending it would change a core table's meaning, so remnants get their own table that references the parent lot.
 
+**Built in Phase 2B-a:**
+
+- `sb_unit_levels`, `sb_hull_units`, `sb_parts` as specified (parts already carry `needs_forming`, the `formed` status and `revision_flag_at` from §4.8), and `sb_work_packages.hull_unit_id`. Unit codes and part numbers are unique per project (partial indexes).
+- `HullUnitService` sets `path` on create and rewrites the subtree on move, refusing a parent in another project or inside the unit's own subtree; weights compare the entered net weight with the subtree's parts (kg × quantity) and the direct children's entered weights. Units cascade their sub-units and parts on soft delete; projects cascade their units.
+- Hull tab: lazy tree (`/projects/{project}/hull/children?parent=`), detail panel with breadcrumb, weights (difference over 10 % flagged), linked work packages and the way into the unit's parts. Parts tab: server-paginated with a `unit` filter on the subtree path (`?unit=` from the explorer).
+- Imports: hull units (project + code; parents must come first in the file or exist; a changed parent moves the unit) and parts (project + part no.; unit and material by code; 500 rows per chunk).
+- The tree's move uses a parent picker of the units already loaded in the explorer rather than drag and drop.
+
 ### 4.3 Traceability chain
 
 ```

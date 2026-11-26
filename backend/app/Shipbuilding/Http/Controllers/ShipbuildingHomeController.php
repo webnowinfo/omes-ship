@@ -29,6 +29,7 @@ class ShipbuildingHomeController extends Controller
                     ['label' => 'Projects', 'href' => '/admin/shipbuilding/projects', 'icon' => 'folder-kanban'],
                     ['label' => 'Vessels', 'href' => '/admin/shipbuilding/vessels', 'icon' => 'ship'],
                     ['label' => 'Vessel types', 'href' => '/admin/shipbuilding/vessel-types', 'icon' => 'list'],
+                    ['label' => 'Hull breakdown levels', 'href' => '/admin/shipbuilding/unit-levels', 'icon' => 'layers'],
                 ],
             ],
             [

@@ -2,12 +2,15 @@
 
 use App\Shipbuilding\Http\Controllers\FacilityController;
 use App\Shipbuilding\Http\Controllers\FacilityPlannerController;
+use App\Shipbuilding\Http\Controllers\HullController;
 use App\Shipbuilding\Http\Controllers\MilestoneController;
+use App\Shipbuilding\Http\Controllers\PartController;
 use App\Shipbuilding\Http\Controllers\ProjectController;
 use App\Shipbuilding\Http\Controllers\QualificationTypeController;
 use App\Shipbuilding\Http\Controllers\ShipbuildingHomeController;
 use App\Shipbuilding\Http\Controllers\TradeController;
 use App\Shipbuilding\Http\Controllers\TradeHoursController;
+use App\Shipbuilding\Http\Controllers\UnitLevelController;
 use App\Shipbuilding\Http\Controllers\VesselController;
 use App\Shipbuilding\Http\Controllers\VesselTypeController;
 use App\Shipbuilding\Http\Controllers\WorkerQualificationController;
@@ -78,3 +81,17 @@ Route::post('work-packages/{work_package}/trade-hours', [TradeHoursController::c
 Route::put('work-packages/{work_package}/trade-hours/{trade_hours}', [TradeHoursController::class, 'update'])->name('work-packages.trade-hours.update');
 Route::delete('work-packages/{work_package}/trade-hours/{trade_hours}', [TradeHoursController::class, 'destroy'])->name('work-packages.trade-hours.destroy');
 Route::get('resource-loading', [TradeHoursController::class, 'loading'])->name('resource-loading.index');
+
+// Phase 2B-a — hull breakdown: levels, units, parts.
+Route::resource('unit-levels', UnitLevelController::class)->only(['index', 'store', 'update', 'destroy']);
+Route::get('projects/{project}/hull', [HullController::class, 'index'])->name('projects.hull.index');
+Route::get('projects/{project}/hull/children', [HullController::class, 'children'])->name('projects.hull.children');
+Route::post('projects/{project}/hull-units', [HullController::class, 'store'])->name('projects.hull-units.store');
+Route::get('hull-units/{hull_unit}', [HullController::class, 'show'])->name('hull-units.show');
+Route::put('hull-units/{hull_unit}', [HullController::class, 'update'])->name('hull-units.update');
+Route::delete('hull-units/{hull_unit}', [HullController::class, 'destroy'])->name('hull-units.destroy');
+Route::get('projects/{project}/parts', [PartController::class, 'index'])->name('projects.parts.index');
+Route::get('projects/{project}/parts/rows', [PartController::class, 'rows'])->name('projects.parts.rows');
+Route::post('projects/{project}/parts', [PartController::class, 'store'])->name('projects.parts.store');
+Route::put('parts/{part}', [PartController::class, 'update'])->name('parts.update');
+Route::delete('parts/{part}', [PartController::class, 'destroy'])->name('parts.destroy');

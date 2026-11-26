@@ -7,12 +7,13 @@ const str = (v) => (v === null || v === undefined ? '' : String(v));
  * the package page (edit). The routing (product type) is chosen once, on
  * create: the work order's steps are built from it.
  */
-export function workPackageFields(mode, { lines = [], productTypes = [], contractors = [], stages = [], disciplines = [], progressMethods = [], quantityUnits = [] }) {
+export function workPackageFields(mode, { lines = [], productTypes = [], contractors = [], stages = [], disciplines = [], progressMethods = [], quantityUnits = [], hullUnits = [] }) {
     const none = { value: '', label: '— None —' };
 
     return [
         { name: 'order_no', label: 'Code', required: true },
         { name: 'description', label: 'Description', type: 'textarea' },
+        { name: 'hull_unit_id', label: 'Hull unit', type: 'select', options: [none, ...hullUnits.map((u) => ({ value: u.id, label: `${u.code}${u.name ? ` — ${u.name}` : ''}` }))] },
         { name: 'stage', label: 'Stage', type: 'select', required: true, options: stages.map((s) => ({ value: s, label: STAGE_LABELS[s] ?? s })) },
         { name: 'discipline', label: 'Discipline', type: 'select', required: true, options: disciplines.map((d) => ({ value: d, label: DISCIPLINE_LABELS[d] ?? d })) },
         { name: 'line_id', label: 'Shop / line', type: 'select', required: true, options: lines.map((l) => ({ value: l.id, label: l.name })) },
@@ -36,6 +37,7 @@ export function workPackageInitial(r) {
     return {
         order_no: str(r?.order_no),
         description: str(r?.description),
+        hull_unit_id: str(r?.hull_unit_id),
         stage: r?.stage ?? 'block_assembly',
         discipline: r?.discipline ?? 'hull',
         line_id: str(r?.line_id),
