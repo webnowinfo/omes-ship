@@ -47,5 +47,7 @@ final class ShipbuildingModels
         'sb_zones' => Models\Zone::class,
         'sb_systems' => Models\ShipSystem::class,
         'sb_equipment' => Models\Equipment::class,
+        'sb_pipe_spools' => Models\PipeSpool::class,
+        'sb_cables' => Models\Cable::class,
     ];
 }

@@ -444,6 +444,34 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertSame('ordered', \App\Shipbuilding\Models\Equipment::whereHas('project', fn ($q) => $q->where('code', 'NB-119'))->where('tag_no', 'ME-601-01')->value('status'));
     }
 
+    public function test_nb118_has_spools_cables_and_fed_installation_packages(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+        $project = Project::where('code', 'NB-118')->firstOrFail();
+        $spools = \App\Shipbuilding\Models\PipeSpool::where('project_id', $project->id)->get()->keyBy('spool_no');
+        $service = app(\App\Shipbuilding\Services\SpoolService::class);
+
+        // The delivered spool is ready at the station; the held one waits for its open weld.
+        $this->assertSame('delivered', $spools['721-FO-001-S03']->status);
+        $this->assertNull($service->installProblem($spools['721-FO-001-S03'], $spools['721-FO-001-S03']->zone));
+        $this->assertNotNull($service->ndtProblem($spools['801-BW-001-S04']));
+
+        $cables = \App\Shipbuilding\Models\Cable::where('project_id', $project->id)->get()->keyBy('cable_no');
+        $this->assertSame('G-871-01', $cables['C-871-001']->toLabel());
+        $this->assertSame(1, $cables['C-721-002']->endsTerminated());
+
+        // Everything installed has its checklist, so "next status" works from where it stands.
+        $engine = \App\Shipbuilding\Models\Equipment::where('project_id', $project->id)->where('tag_no', 'ME-601-01')->first();
+        $this->assertArrayHasKey('alignment', $engine->install_checklist);
+
+        $packages = \App\Shipbuilding\Models\WorkPackage::where('project_id', $project->id)->whereNotNull('quantity_source')->get()->keyBy(fn ($p) => $p->workOrder->order_no);
+        $this->assertCount(3, $packages);
+        $this->assertSame(5.0, (float) $packages['NB118-ER-PIPE-INST']->done_quantity);
+        $this->assertSame(11.0, (float) $packages['NB118-ER-PIPE-INST']->planned_quantity);
+        $this->assertSame(4.0, (float) $packages['NB118-87-CABLE-TERM']->done_quantity);
+        $this->assertSame(6.0, (float) $packages['NB118-87-CABLE-TERM']->planned_quantity);
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);

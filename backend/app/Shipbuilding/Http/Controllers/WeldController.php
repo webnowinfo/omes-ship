@@ -9,6 +9,7 @@ use App\Shipbuilding\Http\Requests\WeldRecordRequest;
 use App\Shipbuilding\Http\Requests\WeldRejectRequest;
 use App\Shipbuilding\Models\HullUnit;
 use App\Shipbuilding\Models\Part;
+use App\Shipbuilding\Models\PipeSpool;
 use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\WeldJoint;
 use App\Shipbuilding\Models\WeldRecord;
@@ -37,6 +38,7 @@ class WeldController extends Controller
             'units' => HullUnit::where('project_id', $project->id)->orderBy('code')->get(['id', 'code', 'name']),
             'wps' => Wps::where('status', 'approved')->orderBy('code')->get(['id', 'code', 'revision', 'process', 'joint_type']),
             'parts' => self::partOptions($project),
+            'spools' => PipeSpool::where('project_id', $project->id)->orderBy('spool_no')->get(['id', 'spool_no', 'hull_unit_id']),
             'statuses' => WeldJoint::STATUSES,
             'positions' => Wps::POSITIONS,
             'jointTypes' => Wps::JOINT_TYPES,
@@ -61,7 +63,8 @@ class WeldController extends Controller
             ->where('sb_weld_joints.project_id', $project->id)
             ->join('sb_hull_units', 'sb_hull_units.id', '=', 'sb_weld_joints.hull_unit_id')
             ->leftJoin('sb_wps', 'sb_wps.id', '=', 'sb_weld_joints.wps_id')
-            ->select(['sb_weld_joints.*', 'sb_hull_units.code as unit_code', 'sb_wps.code as wps_code', 'sb_wps.revision as wps_revision'])
+            ->leftJoin('sb_pipe_spools', 'sb_pipe_spools.id', '=', 'sb_weld_joints.spool_id')
+            ->select(['sb_weld_joints.*', 'sb_hull_units.code as unit_code', 'sb_wps.code as wps_code', 'sb_wps.revision as wps_revision', 'sb_pipe_spools.spool_no'])
             ->selectSub($welders, 'welder_count');
 
         return ServerTableQuery::for($query)
@@ -74,6 +77,7 @@ class WeldController extends Controller
                 'length_mm' => ['type' => 'number', 'column' => 'sb_weld_joints.length_mm'],
                 'position' => ['type' => 'enum', 'column' => 'sb_weld_joints.position'],
                 'wps_code' => ['column' => 'sb_wps.code'],
+                'spool_no' => ['column' => 'sb_pipe_spools.spool_no'],
                 'status' => ['type' => 'enum', 'column' => 'sb_weld_joints.status'],
                 'repair_count' => ['type' => 'number', 'column' => 'sb_weld_joints.repair_count'],
                 'unit' => ['sort' => false, 'search' => false, 'apply' => function ($q, $value) use ($project) {
@@ -83,9 +87,10 @@ class WeldController extends Controller
             ])
             ->defaultSort('joint_no')
             ->respond($request, fn (WeldJoint $j) => [
-                ...$j->only(['id', 'hull_unit_id', 'joint_no', 'drawing_no', 'drawing_revision', 'joint_type', 'part_a_id', 'part_b_id', 'material_group',
+                ...$j->only(['id', 'hull_unit_id', 'spool_id', 'joint_no', 'drawing_no', 'drawing_revision', 'joint_type', 'part_a_id', 'part_b_id', 'material_group',
                     'thickness_mm', 'length_mm', 'position', 'wps_id', 'ndt_requirements', 'status', 'repair_count']),
                 'unit_code' => $j->unit_code,
+                'spool_no' => $j->spool_no,
                 'wps_label' => $j->wps_code ? "{$j->wps_code} rev {$j->wps_revision}" : null,
                 'ndt' => WeldJoint::ndtLabel($j->ndt_requirements),
                 'welder_count' => (int) $j->welder_count,

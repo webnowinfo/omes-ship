@@ -5,6 +5,7 @@ namespace App\Shipbuilding\Importers;
 use App\Shipbuilding\Http\Requests\WeldJointRequest;
 use App\Shipbuilding\Models\HullUnit;
 use App\Shipbuilding\Models\Part;
+use App\Shipbuilding\Models\PipeSpool;
 use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\WeldJoint;
 use App\Shipbuilding\Models\Wps;
@@ -46,6 +47,7 @@ class WeldJointImporter extends ShipbuildingImporter
             'joint_no' => ['label' => __('Joint no.'), 'required' => true, 'type' => 'text', 'aliases' => ['joint', 'weld', 'weld no']],
             'unit' => ['label' => __('Hull unit'), 'required' => true, 'type' => 'text', 'aliases' => ['unit code', 'block', 'panel']],
             'joint_type' => ['label' => __('Joint type'), 'required' => true, 'type' => 'text', 'description' => __('BW (butt) or FW (fillet).'), 'aliases' => ['type']],
+            'spool' => ['label' => __('Spool no.'), 'required' => false, 'type' => 'text', 'description' => __('For a pipe weld: the spool it belongs to.')],
             'drawing_no' => ['label' => __('Drawing no.'), 'required' => false, 'type' => 'text', 'aliases' => ['drawing', 'dwg']],
             'drawing_revision' => ['label' => __('Drawing revision'), 'required' => false, 'type' => 'text', 'aliases' => ['rev']],
             'part_a' => ['label' => __('Part A'), 'required' => false, 'type' => 'text', 'aliases' => ['part 1']],
@@ -107,6 +109,10 @@ class WeldJointImporter extends ShipbuildingImporter
                 $data[$column] = Part::where('project_id', $project->id)->where('part_no', $row[$field])->value('id')
                     ?? $this->fail($field, __('No part ":value" in :project. Import the parts first.', ['value' => $row[$field], 'project' => $project->code]));
             }
+        }
+        if (! empty($row['spool'])) {
+            $data['spool_id'] = PipeSpool::where('project_id', $project->id)->where('spool_no', $row['spool'])->value('id')
+                ?? $this->fail('spool', __('No spool ":value" in :project. Import the spools first.', ['value' => $row['spool'], 'project' => $project->code]));
         }
         if (! empty($row['wps'])) {
             $data['wps_id'] = Wps::where('code', $row['wps'])->where('status', 'approved')->value('id')

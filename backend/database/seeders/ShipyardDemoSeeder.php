@@ -133,6 +133,155 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedNdtAndDimensional();
         $this->seedInspections();
         $this->seedOutfitting();
+        $this->seedPipingAndCables();
+    }
+
+    // ── Pipe spools, cables, fed packages (Shipbuilding Phase 4b) ────────────
+
+    /**
+     * NB-118's engine-room piping and cabling:
+     *  - fuel oil and ballast spools pre-outfitted in block B110 before it was
+     *    erected (the pre-outfitting ratio), more installed on board since;
+     *    one delivered and waiting at the spool station (721-FO-001-S03, zone
+     *    ER-FL2); a ballast spool held at "welded" because one weld still
+     *    waits for UT; bilge spools still in the shop;
+     *  - the cable schedule from the main switchboard: generator cables tested
+     *    and connected, pump cables pulled and terminated, the rest on the
+     *    pulling list of ER-FL2 / ER-TT;
+     *  - the equipment checklist filled in for everything installed;
+     *  - three installation packages fed from it all: pipe installation and
+     *    cable pulling in the engine room, cable termination for system 87.
+     */
+    private function seedPipingAndCables(): void
+    {
+        $project = Project::where('code', 'NB-118')->first();
+        if (! $project || \App\Shipbuilding\Models\PipeSpool::where('project_id', $project->id)->exists()) {
+            return;
+        }
+        $zone = fn (string $c) => \App\Shipbuilding\Models\Zone::where('project_id', $project->id)->where('code', $c)->value('id');
+        $system = fn (string $c) => \App\Shipbuilding\Models\ShipSystem::where('project_id', $project->id)->where('code', $c)->value('id');
+        $tag = fn (string $t) => \App\Shipbuilding\Models\Equipment::where('project_id', $project->id)->where('tag_no', $t)->value('id');
+        $b110 = HullUnit::where('project_id', $project->id)->where('code', 'B110')->first();
+        if (! $b110 || ! $zone('ER-FL2')) {
+            return;
+        }
+        $fitter = User::where('username', 'krzysztof.wojcik')->first() ?? User::orderBy('id')->first();
+
+        // spool, system, zone, in block B110, DN, class, test bar, status, accepted welds + open welds, installed days ago, location
+        foreach ([
+            ['721-FO-001-S01', '721', 'ER-FL2', true, 'DN80', 'P2', 16, 'installed', [2, 0], 84, null],
+            ['721-FO-001-S02', '721', 'ER-FL2', true, 'DN80', 'P2', 16, 'installed', [3, 0], 80, null],
+            ['721-FO-001-S03', '721', 'ER-FL2', false, 'DN65', 'P2', 16, 'delivered', [2, 0], null, 'Quay 2, rack B'],
+            ['721-FO-001-S04', '721', 'ER-FL2', false, 'DN65', 'P2', 16, 'coated', [2, 0], null, 'Paint shop'],
+            ['801-BW-001-S01', '801', 'ER-TT', true, 'DN250', 'P3', 10, 'installed', [4, 0], 88, null],
+            ['801-BW-001-S02', '801', 'ER-TT', false, 'DN250', 'P3', 10, 'installed', [3, 0], 12, null],
+            ['801-BW-001-S03', '801', 'ER-TT', false, 'DN250', 'P3', 10, 'pressure_tested', [3, 0], null, 'Pipe shop, bay 3'],
+            ['801-BW-001-S04', '801', 'ER-TT', false, 'DN200', 'P3', 10, 'welded', [2, 1], null, 'Pipe shop, bay 3'],
+            ['801-BW-002-S01', '801', 'ER-TT', false, 'DN200', 'P3', 10, 'installed', [2, 0], 5, null],
+            ['803-BG-001-S01', '803', 'ER-TT', false, 'DN100', 'P3', 6, 'fabricated', [0, 0], null, 'Pipe shop, bay 1'],
+            ['803-BG-001-S02', '803', 'ER-TT', false, 'DN100', 'P3', 6, 'planned', [0, 0], null, null],
+        ] as [$no, $sfi, $zoneCode, $inBlock, $dn, $class, $bar, $status, [$accepted, $open], $installedDaysAgo, $location]) {
+            $spool = \App\Shipbuilding\Models\PipeSpool::create([
+                'project_id' => $project->id, 'spool_no' => $no, 'system_id' => $system($sfi), 'zone_id' => $zone($zoneCode),
+                'hull_unit_id' => $inBlock ? $b110->id : null, 'iso_drawing_no' => 'ISO-'.substr($no, 0, 10), 'iso_revision' => 'B',
+                'line_class' => $class, 'nominal_diameter' => $dn, 'length_m' => 3.5 + (crc32($no) % 30) / 10, 'weight_kg' => 40 + crc32($no) % 120,
+                'test_pressure_bar' => $bar, 'coating_spec' => $sfi === '721' ? 'Painted' : 'Hot-dip galvanised', 'location' => $location,
+            ]);
+            for ($i = 1; $i <= $accepted + $open; $i++) {
+                (new \App\Shipbuilding\Models\WeldJoint)->forceFill([
+                    'project_id' => $project->id, 'hull_unit_id' => $b110->id, 'spool_id' => $spool->id, 'joint_no' => "{$no}-W{$i}",
+                    'drawing_no' => $spool->iso_drawing_no, 'drawing_revision' => 'B', 'joint_type' => 'BW', 'material_group' => '1.1',
+                    'thickness_mm' => 5.5, 'length_mm' => 280, 'position' => 'PC',
+                    'ndt_requirements' => [['method' => 'UT', 'extent_pct' => 10], ['method' => 'VT', 'extent_pct' => 100]],
+                    'status' => $i <= $accepted ? 'accepted' : 'ndt_pending', 'accepted_at' => $i <= $accepted ? now()->subDays(95) : null,
+                ])->save();
+            }
+            $spool->forceFill([
+                'status' => $status,
+                'pressure_tested_at' => array_search($status, \App\Shipbuilding\Models\PipeSpool::STATUSES, true) >= array_search('pressure_tested', \App\Shipbuilding\Models\PipeSpool::STATUSES, true) ? now()->subDays(($installedDaysAgo ?? 3) + 6) : null,
+                'installed_at' => $installedDaysAgo !== null ? now()->subDays($installedDaysAgo)->setTime(13, 0) : null,
+                'installed_by_id' => $installedDaysAgo !== null ? $fitter?->id : null,
+            ])->save();
+        }
+
+        // cable, type, system, from, to, design m, route, status, pulled m / days ago, resistance MΩ
+        foreach ([
+            ['C-871-001', 'TFOU 3x185', '871', 'MSB-874-01', 'G-871-01', 24, ['ER-FL2'], 'connected', [24.6, 40], 850],
+            ['C-871-002', 'TFOU 3x185', '871', 'MSB-874-01', 'G-871-02', 26, ['ER-FL2'], 'insulation_tested', [26.3, 38], 620],
+            ['C-721-001', 'MGCG 3x2.5', '721', 'MSB-874-01', 'P-721-01', 31, ['ER-FL2'], 'terminated_to', [31.8, 26], null],
+            ['C-721-002', 'MGCG 3x2.5', '721', 'MSB-874-01', 'P-721-02', 33, ['ER-FL2'], 'terminated_from', [33.4, 19], null],
+            ['C-801-001', 'MGCG 3x10', '801', 'MSB-874-01', 'P-801-01', 46, ['ER-FL2', 'ER-TT'], 'pulled', [46.5, 11], null],
+            ['C-801-002', 'MGCG 3x10', '801', 'MSB-874-01', 'P-801-02', 48, ['ER-FL2', 'ER-TT'], 'pulled', [47.2, 4], null],
+            ['C-803-001', 'MGCG 3x4', '803', 'MSB-874-01', 'P-803-01', 44, ['ER-FL2', 'ER-TT'], 'planned', null, null],
+            ['C-801-003', 'MGCG 3x16', '801', 'MSB-874-01', 'BWTS-801-01', 41, ['ER-FL2', 'ER-TT'], 'planned', null, null],
+            ['C-722-001', 'MGCG 3x6', '722', 'MSB-874-01', 'S-722-01', 18, ['ER-FL2'], 'planned', null, null],
+            ['C-601-001', 'MHCG 12x1.5', '601', 'MSB-874-01', 'ME-601-01', 52, ['ER-FL2', 'ER-TT'], 'planned', null, null],
+            ['C-874-010', 'MHCG 24x1.5', '874', 'MSB-874-01', 'Bridge console', 96, ['ER-FL2', 'ER', 'CH1'], 'planned', null, null],
+        ] as [$no, $type, $sfi, $from, $to, $design, $route, $status, $pull, $mohm]) {
+            $cable = \App\Shipbuilding\Models\Cable::create([
+                'project_id' => $project->id, 'cable_no' => $no, 'cable_type' => $type, 'system_id' => $system($sfi),
+                'from_equipment_id' => $tag($from), 'from_location' => $tag($from) ? null : $from,
+                'to_equipment_id' => $tag($to), 'to_location' => $tag($to) ? null : $to,
+                'design_length_m' => $design, 'route' => $route,
+            ]);
+            if ($pull) {
+                $pulledAt = now()->subDays($pull[1])->setTime(14, 0);
+                $ends = ['pulled' => 0, 'terminated_from' => 1][$status] ?? 2;
+                $cable->forceFill([
+                    'status' => $status, 'pulled_length_m' => $pull[0], 'pulled_at' => $pulledAt,
+                    'from_terminated_at' => $ends >= 1 ? $pulledAt->copy()->addDays(2) : null,
+                    'to_terminated_at' => $ends >= 2 ? $pulledAt->copy()->addDays(3) : null,
+                    'insulation_resistance_mohm' => $mohm, 'tested_at' => $mohm ? $pulledAt->copy()->addDays(5) : null,
+                    'connected_at' => $status === 'connected' ? $pulledAt->copy()->addDays(6) : null,
+                ])->save();
+            }
+        }
+
+        // The installation checklist of everything already installed.
+        $by = $fitter?->name ?? 'Yard';
+        foreach (\App\Shipbuilding\Models\Equipment::where('project_id', $project->id)->whereNull('install_checklist')->get() as $equipment) {
+            $list = [];
+            $at = ($equipment->installed_at ?? now())->copy()->subDays(1);
+            foreach (['foundation' => ['installed', 'Chocks poured, holding-down bolts torqued'], 'alignment' => ['aligned', 'Offset 0.04 mm, angularity 0.03 mm/100 mm'], 'connection' => ['connected', 'Piping and cables connected, flanges tagged']] as $item => [$status, $value]) {
+                if (array_search($equipment->status, \App\Shipbuilding\Models\Equipment::STATUSES, true) >= array_search($status, \App\Shipbuilding\Models\Equipment::STATUSES, true)) {
+                    $list[$item] = ['done_at' => $at->toIso8601String(), 'by' => $by, 'value' => $value];
+                }
+            }
+            if ($list) {
+                $equipment->forceFill(['install_checklist' => $list])->save();
+            }
+        }
+
+        // Installation packages fed by these records.
+        $line = \App\Models\Line::where('code', 'PIPE')->first();
+        $productType = \App\Models\WorkOrder::where('line_id', $line?->id)->value('product_type_id') ?? \App\Models\ProductType::orderBy('id')->value('id');
+        if (! $line || ! $productType) {
+            return;
+        }
+        $service = app(\App\Shipbuilding\Services\WorkPackageService::class);
+        foreach ([
+            ['NB118-ER-PIPE-INST', 'NB-118 — pipe installation, engine room', 'piping', 'spools_installed', 'ER', null, 620],
+            ['NB118-ER-CABLE-PULL', 'NB-118 — cable pulling, engine room', 'electrical', 'cable_metres_pulled', 'ER', null, 480],
+            ['NB118-87-CABLE-TERM', 'NB-118 — cable termination, power generation and distribution', 'electrical', 'cable_ends_terminated', null, '87', 260],
+        ] as [$orderNo, $description, $discipline, $source, $zoneCode, $sfi, $hours]) {
+            if (\App\Models\WorkOrder::where('order_no', $orderNo)->exists()) {
+                continue;
+            }
+            $package = $service->create($project, [
+                'order_no' => $orderNo, 'description' => $description, 'line_id' => $line->id, 'product_type_id' => $productType,
+                'stage' => 'outfitting', 'discipline' => $discipline, 'planned_start_at' => now()->subWeeks(10)->toDateString(), 'planned_end_at' => now()->addWeeks(8)->toDateString(),
+                'budget_hours' => $hours, 'progress_method' => 'quantity', 'quantity_source' => $source, 'quantity_auto_planned' => true,
+                'quantity_unit' => \App\Shipbuilding\Services\QuantityFeedService::SOURCES[$source],
+                'zone_id' => $zoneCode ? $zone($zoneCode) : null, 'system_id' => $sfi ? $system($sfi) : null,
+            ]);
+            app(\App\Shipbuilding\Services\QuantityFeedService::class)->refreshPackage($package->fresh());
+            foreach (self::tradeSplit($package, []) as $code => $share) {
+                WorkPackageTradeHours::updateOrCreate(
+                    ['work_package_id' => $package->id, 'trade_id' => Trade::where('code', $code)->value('id')],
+                    ['budget_hours' => round((float) $package->budget_hours * $share, 1)],
+                );
+            }
+        }
     }
 
     // ── Zones, systems and equipment (Shipbuilding Phase 4a) ─────────────────
@@ -850,6 +999,16 @@ class ShipyardDemoSeeder extends Seeder
      * earned value scaled by how much of the plan was due then, since a real
      * yard would have recorded it week by week.
      */
+    /** Trade shares of a package: by stage; outfitting by discipline (Phase 4b packages). */
+    private static function tradeSplit(WorkPackage $package, array $splits): array
+    {
+        if ($package->stage === 'outfitting') {
+            return ['piping' => ['PIPE_FITTER' => 0.85, 'WELDER' => 0.15], 'electrical' => ['ELECTRICIAN' => 1.0]][$package->discipline] ?? ['FITTER' => 1.0];
+        }
+
+        return $splits[$package->stage] ?? ['FITTER' => 1.0];
+    }
+
     private function seedProgress(): void
     {
         $trade = Trade::pluck('id', 'code');
@@ -864,7 +1023,7 @@ class ShipyardDemoSeeder extends Seeder
 
         $packages = WorkPackage::with('workOrder:id,status,planned_start_at')->get();
         foreach ($packages as $package) {
-            foreach ($splits[$package->stage] ?? ['FITTER' => 1.0] as $code => $share) {
+            foreach (self::tradeSplit($package, $splits) as $code => $share) {
                 WorkPackageTradeHours::updateOrCreate(
                     ['work_package_id' => $package->id, 'trade_id' => $trade[$code]],
                     ['budget_hours' => round((float) $package->budget_hours * $share, 1)],
@@ -875,7 +1034,8 @@ class ShipyardDemoSeeder extends Seeder
         // Booked hours: earned × 1.08, in 8-hour shifts on the days before today.
         $crew = Worker::where('code', 'like', 'SY-W-%')->orderBy('code')->pluck('id')->all();
         $today = now()->startOfDay();
-        foreach ($packages->filter(fn ($p) => (float) $p->progress_pct > 0) as $n => $package) {
+        // Quantity-fed installation packages (Phase 4b, seeded later) book no demo hours.
+        foreach ($packages->filter(fn ($p) => (float) $p->progress_pct > 0 && ! $p->quantity_source) as $n => $package) {
             $shifts = min(60, (int) ceil((float) $package->budget_hours * (float) $package->progress_pct / 100 * 1.08 / 8));
             for ($s = 0; $s < $shifts; $s++) {
                 $start = $today->copy()->subDays(1 + intdiv($s, 2))->setTime($s % 2 ? 15 : 7, 0);

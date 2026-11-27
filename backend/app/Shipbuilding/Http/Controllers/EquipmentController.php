@@ -8,6 +8,7 @@ use App\Models\Attachment;
 use App\Models\Company;
 use App\Models\Material;
 use App\Shipbuilding\Http\Requests\CertificateUploadRequest;
+use App\Shipbuilding\Http\Requests\EquipmentChecklistRequest;
 use App\Shipbuilding\Http\Requests\EquipmentRequest;
 use App\Shipbuilding\Http\Requests\PreservationRequest;
 use App\Shipbuilding\Models\Equipment;
@@ -16,6 +17,7 @@ use App\Shipbuilding\Models\HullUnit;
 use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\ShipSystem;
 use App\Shipbuilding\Models\Zone;
+use App\Shipbuilding\Services\EquipmentInstallService;
 use App\Support\ServerTable\ServerTableQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -81,6 +83,7 @@ class EquipmentController extends Controller
             ->respond($request, fn (Equipment $e) => [
                 ...$e->only(['id', 'tag_no', 'name', 'system_id', 'zone_id', 'hull_unit_id', 'material_id', 'supplier_company_id', 'purchase_ref', 'serial_no',
                     'owner_supplied', 'weight_kg', 'status', 'preservation_interval_days', 'preservation_task']),
+                'install_checklist' => (object) ($e->install_checklist ?? []),
                 'system_code' => $e->system_code, 'zone_code' => $e->zone_code, 'unit_code' => $e->unit_code, 'supplier_name' => $e->supplier_name,
                 'last_preserved_at' => $e->last_preserved_at?->toDateString(),
                 'preservation_due_on' => $e->preservationDueOn()?->toDateString(),
@@ -118,9 +121,26 @@ class EquipmentController extends Controller
         if ($i === false || $i >= count(Equipment::STATUSES) - 1) {
             return back()->with('error', __('Equipment :tag is already commissioned.', ['tag' => $equipment->tag_no]));
         }
+        if ($problem = app(EquipmentInstallService::class)->problem($equipment, Equipment::STATUSES[$i + 1])) {
+            return back()->with('error', $problem);
+        }
         $equipment->update(['status' => Equipment::STATUSES[$i + 1]]);
 
         return back()->with('success', __('Equipment :tag is now :status.', ['tag' => $equipment->tag_no, 'status' => mb_strtolower(__(self::statusLabel($equipment->status)))]));
+    }
+
+    /** Tick (or clear) an item of the installation checklist. */
+    public function checklist(EquipmentChecklistRequest $request, Equipment $equipment, EquipmentInstallService $install): RedirectResponse
+    {
+        $item = $request->validated('item');
+        if ($request->boolean('clear')) {
+            $install->clear($equipment, $item);
+
+            return back()->with('success', __('Checklist item cleared.'));
+        }
+        $install->record($equipment, $item, $request->validated('value'), $request->user());
+
+        return back()->with('success', __('Installation checklist of :tag updated.', ['tag' => $equipment->tag_no]));
     }
 
     public function preserve(PreservationRequest $request, Equipment $equipment): RedirectResponse

@@ -17,6 +17,27 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Pipe spools, cables and quantity-fed installation progress (Shipbuilding Phase 4b).**
+  - **Spools tab:** each project's pipe spools from the isometrics, stepped from
+    planned to system tested. "NDT accepted" needs every weld joint of the spool
+    accepted, and the pressure test needs a test pressure. Weld joints on the weld
+    map can be linked to their spool.
+  - **Spool station:** scan the spool tag and then the zone label. A spool that is
+    not delivered, or a zone other than the planned one, is refused.
+  - **Cables tab:** the cable schedule with ends, route through the zones and design
+    length. Each cable is pulled, then terminated end by end, then insulation tested
+    (at least 1 MΩ), then connected. A pulling list per zone records the metres
+    actually pulled.
+  - **Equipment installation checklist:** foundation, alignment values and
+    connections. Each must be recorded before "next status" moves equipment to
+    installed, aligned or connected.
+  - **Quantity-fed work packages:** an installation package measured by quantity
+    can take its progress from spools installed, cable metres pulled, cable ends
+    terminated or equipment installed, within a zone and/or system.
+  - **Outfitting tab:** spools installed and cable metres pulled per week, progress
+    per zone and per system, the pre-outfitting ratio and overdue preservation.
+  - **System page:** now lists the system's spools and cables too.
+  - **Imports:** the spool list and the cable schedule.
 - **Zones, systems and equipment (Shipbuilding Phase 4a).**
   - **Zones and Systems tabs:** each project's outfitting breakdowns: zones,
     compartments, rooms and tanks with the blocks they span, and SFI systems and

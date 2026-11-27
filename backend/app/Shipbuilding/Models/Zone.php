@@ -47,4 +47,17 @@ class Zone extends Model
     {
         return $this->belongsToMany(HullUnit::class, 'sb_zone_hull_units');
     }
+
+    /** This zone and every compartment, room or tank below it. @return list<int> */
+    public function subtreeIds(): array
+    {
+        $ids = [$this->id];
+        $frontier = [$this->id];
+        while ($frontier !== []) {
+            $frontier = self::whereIn('parent_id', $frontier)->pluck('id')->all();
+            $ids = [...$ids, ...$frontier];
+        }
+
+        return $ids;
+    }
 }

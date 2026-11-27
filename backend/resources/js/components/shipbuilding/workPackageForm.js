@@ -1,4 +1,4 @@
-import { DISCIPLINE_LABELS, PROGRESS_METHOD_LABELS, STAGE_LABELS } from './labels';
+import { DISCIPLINE_LABELS, PROGRESS_METHOD_LABELS, QUANTITY_SOURCE_LABELS, STAGE_LABELS } from './labels';
 
 const str = (v) => (v === null || v === undefined ? '' : String(v));
 
@@ -7,7 +7,7 @@ const str = (v) => (v === null || v === undefined ? '' : String(v));
  * the package page (edit). The routing (product type) is chosen once, on
  * create: the work order's steps are built from it.
  */
-export function workPackageFields(mode, { lines = [], productTypes = [], contractors = [], stages = [], disciplines = [], progressMethods = [], quantityUnits = [], hullUnits = [] }) {
+export function workPackageFields(mode, { lines = [], productTypes = [], contractors = [], stages = [], disciplines = [], progressMethods = [], quantityUnits = [], quantitySources = [], hullUnits = [], zones = [], systems = [] }) {
     const none = { value: '', label: '— None —' };
 
     return [
@@ -27,6 +27,13 @@ export function workPackageFields(mode, { lines = [], productTypes = [], contrac
         { name: 'steel_weight_t', label: 'Steel weight (t)', type: 'number', min: 0, step: 0.001 },
         { name: 'progress_method', label: 'Progress', type: 'select', required: true, options: progressMethods.map((m) => ({ value: m, label: PROGRESS_METHOD_LABELS[m] ?? m })) },
         { name: 'progress_pct', label: 'Progress (%) — when entered by hand', type: 'number', min: 0, max: 100, step: 1 },
+        {
+            name: 'quantity_source', label: 'Quantity fed from', type: 'select',
+            options: [{ value: '', label: 'Entered by hand' }, ...quantitySources.map((s) => ({ value: s, label: QUANTITY_SOURCE_LABELS[s] ?? s }))],
+            help: 'Installation packages by quantity: done (and, when left empty, planned) quantity follow the spools, cables or equipment in the zone and system below',
+        },
+        { name: 'zone_id', label: 'Zone', type: 'select', options: [none, ...zones.map((z) => ({ value: z.id, label: `${z.code}${z.name ? ` — ${z.name}` : ''}` }))] },
+        { name: 'system_id', label: 'System', type: 'select', options: [none, ...systems.map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` }))] },
         { name: 'quantity_unit', label: 'Quantity unit — when by quantity', type: 'select', options: [none, ...quantityUnits.map((u) => ({ value: u, label: u }))] },
         { name: 'planned_quantity', label: 'Planned quantity', type: 'number', min: 0, step: 0.001 },
         { name: 'done_quantity', label: 'Done quantity', type: 'number', min: 0, step: 0.001 },
@@ -52,5 +59,8 @@ export function workPackageInitial(r) {
         quantity_unit: str(r?.quantity_unit),
         planned_quantity: str(r?.planned_quantity),
         done_quantity: str(r?.done_quantity),
+        quantity_source: str(r?.quantity_source),
+        zone_id: str(r?.zone_id),
+        system_id: str(r?.system_id),
     };
 }

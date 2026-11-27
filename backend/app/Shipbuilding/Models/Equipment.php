@@ -46,6 +46,7 @@ class Equipment extends Model
             'preservation_interval_days' => 'integer',
             'last_preserved_at' => 'date',
             'installed_at' => 'datetime',
+            'install_checklist' => 'array',
         ];
     }
 

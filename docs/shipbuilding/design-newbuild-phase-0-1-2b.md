@@ -1109,6 +1109,59 @@ Zones, systems, equipment list, spool list (from the piping isometrics), cable s
   - Its 11 pieces of equipment are spread from ordered to connected. The main engine and both ballast pumps are overdue for preservation, and the ballast water treatment system is owner-supplied and still on order.
   - NB-119 has the same systems, with its long-lead equipment ordered.
 
+**Phase 4b — pipe spools, cables, installation checklist, quantity-fed progress**
+
+- **Tables:**
+  - `sb_pipe_spools` and `sb_cables` as specified; numbers are unique per project (partial indexes).
+  - Spools also record `pressure_tested_at`, `installed_at` and `installed_by_id`.
+  - Cables time each step: `pulled_at`, then `from_terminated_at` and `to_terminated_at` (the plan's single `terminated_at` is split by end), `tested_at`, `connected_at`.
+  - `sb_weld_joints.spool_id` links pipe welds to their spool.
+  - `sb_work_packages` gains `quantity_source`, `quantity_auto_planned`, `zone_id` and `system_id`.
+  - `sb_equipment.install_checklist` (json) holds the installation checklist.
+- **Spool rules** (`SpoolService`): one status at a time, each with its check.
+  - **NDT accepted** needs every weld joint of the spool accepted, and at least one joint. A spool with no welds recorded is missing data, not weld-free.
+  - **Pressure tested** needs a test pressure.
+  - **Installed** only from delivered, in the planned zone or a compartment below it.
+  - A joint that leaves "accepted" (a rejected examination, a new joint) sends an NDT-accepted spool back to welded and clears its pressure test, unless the spool is already installed.
+  - **Decision:** pipe welds stay on the weld map of a hull unit, so `hull_unit_id` stays required on weld joints. A spool's welds are recorded on the unit it is pre-outfitted in, or the unit of its zone, and linked by `spool_id`. That keeps NDT selection, the welder checks and the 3c reports unchanged.
+- **Cable rules** (`CableService`):
+  - The pulled length can be re-entered until the first end is terminated.
+  - The ends are terminated one at a time. `terminated_from` means one end is done, whichever it is; `terminated_to` means both.
+  - The insulation test needs both ends terminated and at least 1 MΩ. A lower reading is refused and nothing is stored; the fault is found and the cable is tested again.
+  - Connected needs a passed test.
+- **Equipment installation checklist** (`EquipmentInstallService`):
+  - **foundation** opens "installed", **alignment** opens "aligned" (its measured values are required), and **connection** opens "connected".
+  - Each entry records who did it and when, and can be cleared.
+  - **Decision:** the check guards the yard's "next status" step. A planner editing the record, or an import, sets the status as given, so data can still be corrected.
+- **Quantity-fed packages** (`QuantityFeedService`, §6.2):
+  - A package measured by quantity can name a source: spools installed, cable metres pulled, cable ends terminated or equipment installed. It is scoped to a zone and/or system, each with its subtree.
+  - Saving a spool, cable or equipment record refreshes the fed packages of its project. The unit is set by the source.
+  - Left empty, the planned quantity is the whole scope (`quantity_auto_planned`) and keeps following it as records are added.
+  - **Decision:** a cable's pulled metres count fully in every zone on its route. The zone's planned metres are counted the same way, so the percentage stays honest.
+  - A source on a package not measured by quantity is dropped.
+- **Pages:**
+  - project tabs **Spools** (with `?system=` for a system's subtree), **Cables** and **Outfitting**;
+  - the **cable pulling list** per zone (`/cables/pulling?zone=`), listing cables routed through the zone or a compartment below it, still to pull first, with metres entered on the line;
+  - the **spool station** (`/spool-station`): scan the spool, then the zone. A number used in two projects offers a choice;
+  - the equipment panel gains the checklist;
+  - the system page gains its spools and cables;
+  - the weld map gains a spool column and field.
+- **Outfitting KPIs:**
+  - spools installed and cable metres pulled per week over the last twelve weeks, as two single-series charts (counts and metres don't share an axis);
+  - spools, cable metres, cable ends and equipment per zone and per system;
+  - the **pre-outfitting ratio**: of the spools and equipment installed in a hull unit, the share installed before that unit was erected (or while it still isn't);
+  - preservation overdue;
+  - the fed work packages.
+- **Imports:**
+  - the spool list;
+  - the cable schedule. Each end is an equipment tag when one matches, otherwise a free-text location; the route is zone codes separated by `>` or commas, each one checked;
+  - the weld joint import gains a `spool` column.
+- **Demo data (NB-118):**
+  - **Spools:** fuel oil and ballast spools, three of them pre-outfitted in B110 before it was erected and more installed on board since. 721-FO-001-S03 is delivered and waiting at the spool station for zone ER-FL2. 801-BW-001-S04 is held at "welded" by a weld still waiting for UT. The bilge spools are still in the shop.
+  - **Cables:** the generator cables are tested and connected, the pump cables are pulled or terminated, and the rest are on the ER-FL2 and ER-TT pulling lists.
+  - **Equipment:** installed equipment has its checklist filled in.
+  - **Fed packages:** pipe installation and cable pulling in the engine room, and cable termination for system 87.
+
 ---
 
 ## 7. Phase 5 — commissioning and delivery

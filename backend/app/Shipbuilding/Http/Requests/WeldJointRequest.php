@@ -35,6 +35,8 @@ class WeldJointRequest extends FormRequest
         return [
             'joint_no' => ['required', 'string', 'max:80', Rule::unique('sb_weld_joints', 'joint_no')->where('project_id', $projectId)->ignore($joint)],
             'hull_unit_id' => ['required', 'integer', Rule::exists('sb_hull_units', 'id')->where('project_id', $projectId)->whereNull('deleted_at')],
+            // Phase 4b: a pipe weld belongs to its spool (on the weld map of the spool's hull unit).
+            'spool_id' => ['nullable', 'integer', Rule::exists('sb_pipe_spools', 'id')->where('project_id', $projectId)->whereNull('deleted_at')],
             'drawing_no' => ['nullable', 'string', 'max:80'],
             'drawing_revision' => ['nullable', 'string', 'max:20'],
             'joint_type' => ['required', Rule::in(Wps::JOINT_TYPES)],

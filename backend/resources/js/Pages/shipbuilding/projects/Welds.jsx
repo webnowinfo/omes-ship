@@ -60,7 +60,7 @@ function RecordsModal({ joint, onClose }) {
 
 /** A project's weld map, page by page; `?unit=` narrows to a unit's subtree. */
 export default function ProjectWelds() {
-    const { project, unitFilter, units = [], wps = [], parts = [], statuses = [], positions = [], jointTypes = [] } = usePage().props;
+    const { project, unitFilter, units = [], wps = [], parts = [], spools = [], statuses = [], positions = [], jointTypes = [] } = usePage().props;
     const drawer = useResourceDrawer();
     const [recordsOf, setRecordsOf] = useState(null);
     const [rejecting, setRejecting] = useState(null);
@@ -73,6 +73,7 @@ export default function ProjectWelds() {
     const fields = [
         { name: 'joint_no', label: 'Joint no.', required: true },
         { name: 'hull_unit_id', label: 'Hull unit', type: 'select', required: true, options: units.map((u) => ({ value: u.id, label: `${u.code}${u.name ? ` — ${u.name}` : ''}` })) },
+        { name: 'spool_id', label: 'Pipe spool', type: 'select', options: [none, ...spools.map((s) => ({ value: s.id, label: s.spool_no }))], help: 'For a pipe weld: the spool it belongs to' },
         { name: 'joint_type', label: 'Joint type', type: 'select', required: true, options: jointTypes.map((j) => ({ value: j, label: __(JOINT_TYPE_LABELS[j] ?? j) })) },
         { name: 'drawing_no', label: 'Drawing no.' },
         { name: 'drawing_revision', label: 'Drawing revision' },
@@ -87,7 +88,7 @@ export default function ProjectWelds() {
     ];
 
     const initial = (r) => ({
-        joint_no: str(r?.joint_no), hull_unit_id: str(r?.hull_unit_id ?? unitFilter?.id), joint_type: str(r?.joint_type ?? 'BW'),
+        joint_no: str(r?.joint_no), hull_unit_id: str(r?.hull_unit_id ?? unitFilter?.id), spool_id: str(r?.spool_id), joint_type: str(r?.joint_type ?? 'BW'),
         drawing_no: str(r?.drawing_no), drawing_revision: str(r?.drawing_revision), part_a_id: str(r?.part_a_id), part_b_id: str(r?.part_b_id),
         material_group: str(r?.material_group), thickness_mm: str(r?.thickness_mm), length_mm: str(r?.length_mm), position: str(r?.position),
         wps_id: str(r?.wps_id), ndt: r ? (r.ndt ?? '').replace(/ %/g, '').replace(/ · /g, ', ') : 'VT 100',
@@ -98,6 +99,7 @@ export default function ProjectWelds() {
     const columns = [
         { key: 'joint_no', label: __('Joint'), className: 'font-mono text-om-ink' },
         { key: 'unit_code', label: __('Unit'), className: 'font-mono' },
+        { key: 'spool_no', label: __('Spool'), className: 'font-mono', render: (r) => r.spool_no ?? '—' },
         { key: 'joint_type', label: __('Type'), filter: 'select', options: jointTypes.map((j) => ({ value: j, label: j })), render: (r) => r.joint_type },
         { key: 'thickness_mm', label: __('t (mm)'), filter: 'number', render: (r) => mm(r.thickness_mm) },
         { key: 'length_mm', label: __('L (mm)'), filter: 'number', render: (r) => mm(r.length_mm) },

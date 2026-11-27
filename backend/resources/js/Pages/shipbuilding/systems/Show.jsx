@@ -1,7 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import AppLayout from '../../../layouts/AppLayout';
 import ProjectHeader from '../../../components/shipbuilding/ProjectHeader';
-import { DISCIPLINE_LABELS } from '../../../components/shipbuilding/labels';
+import { CABLE_STATUS_LABELS, DISCIPLINE_LABELS, SPOOL_STATUS_LABELS } from '../../../components/shipbuilding/labels';
 import { EQUIPMENT_STATUS_LABELS } from '../projects/Equipment';
 import { __ } from '../../../lib/i18n';
 
@@ -63,6 +63,50 @@ export default function SystemShow() {
                     </table>
                 )}
             </section>
+            {spools && (
+                <section className="bg-om-card border border-om-line rounded-om overflow-x-auto mb-4">
+                    <div className="px-4 pt-3 flex items-center justify-between">
+                        <h3 className="text-[15px] font-semibold text-om-ink">{__('Pipe spools')}</h3>
+                        <Link href={`/admin/shipbuilding/projects/${project.id}/spools?system=${system.id}`} className="text-[12.5px] underline text-om-muted">{__('Open in the spool list')}</Link>
+                    </div>
+                    {spools.length === 0 && <p className="px-4 py-3 text-[13px] text-om-faint">{__('No spools in this system.')}</p>}
+                    {spools.length > 0 && (
+                        <table className="w-full text-[13px] mt-2">
+                            <tbody className="divide-y divide-om-line">
+                                {spools.map((s) => (
+                                    <tr key={s.id}>
+                                        <td className="px-4 py-1.5 font-mono text-om-ink">{s.spool_no}</td>
+                                        <td className="px-4 py-1.5">{[s.nominal_diameter, s.line_class].filter(Boolean).join(' · ')}</td>
+                                        <td className="px-4 py-1.5 font-mono">{s.zone ?? '—'}</td>
+                                        <td className="px-4 py-1.5">{__(SPOOL_STATUS_LABELS[s.status] ?? s.status)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
+                </section>
+            )}
+            {cables && (
+                <section className="bg-om-card border border-om-line rounded-om overflow-x-auto mb-4">
+                    <h3 className="px-4 pt-3 text-[15px] font-semibold text-om-ink">{__('Cables')}</h3>
+                    {cables.length === 0 && <p className="px-4 py-3 text-[13px] text-om-faint">{__('No cables in this system.')}</p>}
+                    {cables.length > 0 && (
+                        <table className="w-full text-[13px] mt-2">
+                            <tbody className="divide-y divide-om-line">
+                                {cables.map((c) => (
+                                    <tr key={c.id}>
+                                        <td className="px-4 py-1.5 font-mono text-om-ink">{c.cable_no}</td>
+                                        <td className="px-4 py-1.5">{c.cable_type}</td>
+                                        <td className="px-4 py-1.5 font-mono">{c.from ?? '—'} → {c.to ?? '—'}</td>
+                                        <td className="px-4 py-1.5 tabular-nums">{c.pulled_length_m ?? '—'} / {c.design_length_m} m</td>
+                                        <td className="px-4 py-1.5">{__(CABLE_STATUS_LABELS[c.status] ?? c.status)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
+                </section>
+            )}
             {props.extraSections ?? null}
         </>
     );

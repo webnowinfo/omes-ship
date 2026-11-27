@@ -13,11 +13,14 @@ use App\Shipbuilding\Http\Requests\WpDependencyRequest;
 use App\Shipbuilding\Models\HullUnit;
 use App\Shipbuilding\Models\Milestone;
 use App\Shipbuilding\Models\Project;
+use App\Shipbuilding\Models\ShipSystem;
 use App\Shipbuilding\Models\Trade;
 use App\Shipbuilding\Models\WorkPackage;
 use App\Shipbuilding\Models\WpDependency;
+use App\Shipbuilding\Models\Zone;
 use App\Shipbuilding\Services\CriticalPathService;
 use App\Shipbuilding\Services\ProgressService;
+use App\Shipbuilding\Services\QuantityFeedService;
 use App\Shipbuilding\Services\WorkPackageService;
 use App\Support\ServerTable\ServerTableQuery;
 use Illuminate\Http\JsonResponse;
@@ -41,6 +44,8 @@ class WorkPackageController extends Controller
         return Inertia::render('shipbuilding/projects/WorkPackages', [
             'project' => ProjectController::header($project),
             'hullUnits' => HullUnit::where('project_id', $project->id)->orderBy('code')->get(['id', 'code', 'name']),
+            'zones' => Zone::where('project_id', $project->id)->orderBy('code')->get(['id', 'code', 'name']),
+            'systems' => ShipSystem::where('project_id', $project->id)->orderBy('code')->get(['id', 'code', 'name']),
             'summary' => [
                 'count' => $project->workPackages()->count(),
                 'critical' => collect($analysis['packages'])->where('critical', true)->count(),
@@ -125,6 +130,8 @@ class WorkPackageController extends Controller
         return Inertia::render('shipbuilding/work-packages/Show', [
             'project' => ProjectController::header($project),
             'hullUnits' => HullUnit::where('project_id', $project->id)->orderBy('code')->get(['id', 'code', 'name']),
+            'zones' => Zone::where('project_id', $project->id)->orderBy('code')->get(['id', 'code', 'name']),
+            'systems' => ShipSystem::where('project_id', $project->id)->orderBy('code')->get(['id', 'code', 'name']),
             'workPackage' => [
                 ...$this->present($workPackage, $workPackage->workOrder),
                 'line_name' => $workPackage->workOrder?->line?->name,
@@ -238,6 +245,7 @@ class WorkPackageController extends Controller
             ...$p->only([
                 'id', 'project_id', 'hull_unit_id', 'work_order_id', 'stage', 'discipline', 'contractor_company_id', 'budget_hours',
                 'steel_weight_t', 'progress_method', 'progress_pct', 'quantity_unit', 'planned_quantity', 'done_quantity',
+                'quantity_source', 'zone_id', 'system_id',
             ]),
             'order_no' => $order->order_no,
             'description' => $order->description,
@@ -260,6 +268,7 @@ class WorkPackageController extends Controller
             'disciplines' => WorkPackage::DISCIPLINES,
             'progressMethods' => WorkPackage::PROGRESS_METHODS,
             'quantityUnits' => WorkPackage::QUANTITY_UNITS,
+            'quantitySources' => array_keys(QuantityFeedService::SOURCES),
         ];
     }
 }

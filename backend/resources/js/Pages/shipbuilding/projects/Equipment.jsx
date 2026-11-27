@@ -5,6 +5,7 @@ import AppLayout from '../../../layouts/AppLayout';
 import ResourceTable from '../../../components/ResourceTable';
 import ResourceFormDrawer, { useResourceDrawer } from '../../../components/ResourceFormDrawer';
 import ProjectHeader from '../../../components/shipbuilding/ProjectHeader';
+import { CHECKLIST_ITEM_LABELS } from '../../../components/shipbuilding/labels';
 import { apiGet } from '../../../lib/http';
 import { __ } from '../../../lib/i18n';
 
@@ -13,6 +14,45 @@ export const EQUIPMENT_STATUS_LABELS = {
 };
 const str = (v) => (v === null || v === undefined ? '' : String(v));
 const csrf = () => document.querySelector('meta[name=csrf-token]')?.content ?? '';
+
+/**
+ * The installation checklist: foundation before "installed", the alignment
+ * values before "aligned", the connections before "connected".
+ */
+function Checklist({ equipment, onDone }) {
+    const [values, setValues] = useState({});
+    const list = equipment.install_checklist ?? {};
+    const post = (item, data) => router.post(`/admin/shipbuilding/equipment/${equipment.id}/checklist`, { item, ...data }, { preserveScroll: true, onSuccess: onDone });
+
+    return (
+        <section>
+            <h3 className="font-semibold text-om-ink mb-1">{__('Installation checklist')}</h3>
+            <ul className="divide-y divide-om-line">
+                {Object.entries(CHECKLIST_ITEM_LABELS).map(([item, label]) => {
+                    const entry = list[item];
+                    return (
+                        <li key={item} className="py-1.5 flex flex-wrap items-center gap-2">
+                            <span className={`w-36 ${entry ? 'text-om-done' : 'text-om-ink'}`}>{entry ? '✓ ' : ''}{__(label)}</span>
+                            {entry ? (
+                                <>
+                                    <span className="flex-1 text-om-muted">{[entry.value, entry.by, entry.done_at?.slice(0, 10)].filter(Boolean).join(' · ')}</span>
+                                    <Button size="sm" variant="secondary" onClick={() => post(item, { clear: true })}>{__('Clear')}</Button>
+                                </>
+                            ) : (
+                                <form className="flex-1 flex gap-2" onSubmit={(e) => { e.preventDefault(); post(item, { value: values[item] || null }); }}>
+                                    <input value={values[item] ?? ''} onChange={(e) => setValues({ ...values, [item]: e.target.value })} required={item === 'alignment'}
+                                        placeholder={item === 'alignment' ? __('e.g. offset 0.03 mm, angularity 0.02 mm/100 mm') : __('Note (optional)')}
+                                        className="flex-1 min-w-0 rounded-om border border-om-line bg-om-bg px-2 py-1 text-[13px]" />
+                                    <Button size="sm" type="submit">{__('Confirm')}</Button>
+                                </form>
+                            )}
+                        </li>
+                    );
+                })}
+            </ul>
+        </section>
+    );
+}
 
 /** Documents and the preservation log of one piece of equipment; upload and record a preservation round. */
 function DetailsModal({ equipment, onClose }) {
@@ -48,6 +88,7 @@ function DetailsModal({ equipment, onClose }) {
                         {data.documents.length === 0 && <p className="text-om-faint">{__('None yet.')}</p>}
                         <ul>{data.documents.map((d) => <li key={d.id}><a href={`/admin/shipbuilding/equipment/${equipment.id}/documents/${d.id}`} className="underline">{d.name}</a> <span className="text-om-faint">{d.uploaded_at}</span></li>)}</ul>
                     </section>
+                    <Checklist equipment={equipment} onDone={onClose} />
                     {equipment.preservation_interval_days && (
                         <section>
                             <h3 className="font-semibold text-om-ink mb-1">{__('Preservation every :n days', { n: equipment.preservation_interval_days })}</h3>
@@ -128,7 +169,7 @@ export default function ProjectEquipment() {
                 columns={columns}
                 actions={(r) => [
                     ...(r.status !== 'commissioned' ? [{ label: __('Next status'), icon: 'arrow-right', onClick: () => router.post(`/admin/shipbuilding/equipment/${r.id}/advance`, {}, { preserveScroll: true }) }] : []),
-                    { label: __('Documents and preservation'), icon: 'folder-open', onClick: () => setDetails(r) },
+                    { label: __('Checklist, documents and preservation'), icon: 'folder-open', onClick: () => setDetails(r) },
                     { label: __('Edit'), icon: 'edit', onClick: () => drawer.edit(r) },
                     { label: __('Delete'), icon: 'delete', variant: 'danger', confirm: { title: __('Delete equipment :tag?', { tag: r.tag_no }), confirmLabel: __('Delete') }, onClick: () => router.delete(`/admin/shipbuilding/equipment/${r.id}`, { preserveScroll: true }) },
                 ]}

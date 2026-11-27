@@ -43,11 +43,14 @@ class WorkPackageService
             // so a one-day package still ends after it starts (the work order insists).
             $workOrder->update(['planned_end_at' => Carbon::parse($data['planned_end_at'])->endOfDay()]);
 
-            return WorkPackage::create([
+            $package = WorkPackage::create([
                 ...collect($data)->except(self::ORDER_FIELDS)->all(),
                 'work_order_id' => $workOrder->id,
                 'project_id' => $project->id,
             ]);
+            app(QuantityFeedService::class)->refreshPackage($package);
+
+            return $package;
         });
     }
 
@@ -70,6 +73,7 @@ class WorkPackageService
             $order->save();
 
             $package->update(collect($data)->except(self::ORDER_FIELDS)->all());
+            app(QuantityFeedService::class)->refreshPackage($package);
 
             return $package;
         });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Shipbuilding\Http\Controllers\CableController;
 use App\Shipbuilding\Http\Controllers\CuttingStationController;
 use App\Shipbuilding\Http\Controllers\DimensionalController;
 use App\Shipbuilding\Http\Controllers\DrawingController;
@@ -14,13 +15,16 @@ use App\Shipbuilding\Http\Controllers\ItpController;
 use App\Shipbuilding\Http\Controllers\MilestoneController;
 use App\Shipbuilding\Http\Controllers\NdtController;
 use App\Shipbuilding\Http\Controllers\NestController;
+use App\Shipbuilding\Http\Controllers\OutfittingProgressController;
 use App\Shipbuilding\Http\Controllers\OutfittingTreeController;
 use App\Shipbuilding\Http\Controllers\PartController;
+use App\Shipbuilding\Http\Controllers\PipeSpoolController;
 use App\Shipbuilding\Http\Controllers\ProductionController;
 use App\Shipbuilding\Http\Controllers\ProjectController;
 use App\Shipbuilding\Http\Controllers\QualificationTypeController;
 use App\Shipbuilding\Http\Controllers\RemnantController;
 use App\Shipbuilding\Http\Controllers\ShipbuildingHomeController;
+use App\Shipbuilding\Http\Controllers\SpoolStationController;
 use App\Shipbuilding\Http\Controllers\SteelController;
 use App\Shipbuilding\Http\Controllers\TraceabilityController;
 use App\Shipbuilding\Http\Controllers\TradeController;
@@ -267,3 +271,23 @@ Route::post('equipment/{equipment}/preserve', [EquipmentController::class, 'pres
 Route::get('equipment/{equipment}/details', [EquipmentController::class, 'details'])->name('equipment.details');
 Route::post('equipment/{equipment}/documents', [EquipmentController::class, 'uploadDocument'])->name('equipment.documents.store');
 Route::get('equipment/{equipment}/documents/{attachment}', [EquipmentController::class, 'downloadDocument'])->name('equipment.documents.show');
+
+// Phase 4b — pipe spools, cables, installation checklist, quantity-fed progress.
+Route::post('equipment/{equipment}/checklist', [EquipmentController::class, 'checklist'])->name('equipment.checklist');
+Route::get('projects/{project}/spools', [PipeSpoolController::class, 'index'])->name('projects.spools.index');
+Route::get('projects/{project}/spools/rows', [PipeSpoolController::class, 'rows'])->name('projects.spools.rows');
+Route::post('projects/{project}/spools', [PipeSpoolController::class, 'store'])->name('projects.spools.store');
+Route::put('spools/{spool}', [PipeSpoolController::class, 'update'])->name('spools.update');
+Route::delete('spools/{spool}', [PipeSpoolController::class, 'destroy'])->name('spools.destroy');
+Route::post('spools/{spool}/advance', [PipeSpoolController::class, 'advance'])->name('spools.advance');
+Route::get('spool-station', [SpoolStationController::class, 'index'])->name('spool-station');
+Route::get('spool-station/spool', [SpoolStationController::class, 'spool'])->name('spool-station.spool');
+Route::post('spool-station/{spool}/install', [SpoolStationController::class, 'install'])->name('spool-station.install');
+Route::get('projects/{project}/cables', [CableController::class, 'index'])->name('projects.cables.index');
+Route::get('projects/{project}/cables/rows', [CableController::class, 'rows'])->name('projects.cables.rows');
+Route::get('projects/{project}/cables/pulling', [CableController::class, 'pulling'])->name('projects.cables.pulling');
+Route::post('projects/{project}/cables', [CableController::class, 'store'])->name('projects.cables.store');
+Route::put('cables/{cable}', [CableController::class, 'update'])->name('cables.update');
+Route::delete('cables/{cable}', [CableController::class, 'destroy'])->name('cables.destroy');
+Route::post('cables/{cable}/step', [CableController::class, 'step'])->name('cables.step');
+Route::get('projects/{project}/outfitting', [OutfittingProgressController::class, 'index'])->name('projects.outfitting');

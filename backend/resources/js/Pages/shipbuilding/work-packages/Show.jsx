@@ -5,7 +5,7 @@ import ResourceFormDrawer, { useResourceDrawer } from '../../../components/Resou
 import ProjectHeader from '../../../components/shipbuilding/ProjectHeader';
 import useConfirm from '../../../components/useConfirm';
 import { workPackageFields, workPackageInitial } from '../../../components/shipbuilding/workPackageForm';
-import { DEPENDENCY_LABELS, DISCIPLINE_LABELS, ORDER_STATUS_LABELS, ORDER_STATUS_PILL, PROGRESS_METHOD_LABELS, STAGE_LABELS } from '../../../components/shipbuilding/labels';
+import { DEPENDENCY_LABELS, DISCIPLINE_LABELS, ORDER_STATUS_LABELS, ORDER_STATUS_PILL, PROGRESS_METHOD_LABELS, QUANTITY_SOURCE_LABELS, STAGE_LABELS } from '../../../components/shipbuilding/labels';
 import { __ } from '../../../lib/i18n';
 
 function Fact({ label, children }) {
@@ -107,7 +107,7 @@ export default function WorkPackageShow() {
                     <Fact label={__('Routing (product type)')}>{wp.product_type_name}</Fact>
                     <Fact label={__('Planned')}>{wp.planned_start_at} → {wp.planned_end_at}</Fact>
                     <Fact label={__('Hours')}>{`${Number(wp.booked_hours).toLocaleString()} / ${Number(wp.budget_hours).toLocaleString()} h`}</Fact>
-                    <Fact label={__('Progress')}>{`${progress} · ${__(PROGRESS_METHOD_LABELS[wp.progress_method] ?? wp.progress_method)}`}</Fact>
+                    <Fact label={__('Progress')}>{`${progress} · ${__(PROGRESS_METHOD_LABELS[wp.progress_method] ?? wp.progress_method)}`}{wp.quantity_source && <span className="text-om-faint"> · {__('fed from')} {__(QUANTITY_SOURCE_LABELS[wp.quantity_source] ?? wp.quantity_source).toLowerCase()}</span>}</Fact>
                     <Fact label={__('Subcontractor')}>{wp.contractor_name ?? __('Own staff')}</Fact>
                     <Fact label={__('Steel weight (t)')}>{wp.steel_weight_t}</Fact>
                     <Fact label={__('Earliest by logic')}>{cpm ? `${cpm.es} → ${cpm.ef}` : null}</Fact>

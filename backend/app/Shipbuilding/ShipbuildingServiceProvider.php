@@ -53,6 +53,7 @@ class ShipbuildingServiceProvider extends ServiceProvider
                 Importers\HullUnitImporter::class, Importers\PartImporter::class, Importers\SteelLotImporter::class,
                 Importers\NestImporter::class, Importers\WeldJointImporter::class,
                 Importers\ZoneImporter::class, Importers\ShipSystemImporter::class, Importers\EquipmentImporter::class,
+                Importers\SpoolImporter::class, Importers\CableImporter::class,
             ]
             : $entities);
 
@@ -95,6 +96,29 @@ class ShipbuildingServiceProvider extends ServiceProvider
                 app(Services\InspectionService::class)->reachStep($step);
             } catch (\Throwable $e) {
                 report($e);
+            }
+        });
+
+        // Installation packages measured by quantity follow the outfitting records
+        // (Phase 4b); a weld joint leaving "accepted" takes its spool back to welded.
+        // Never allowed to break the save itself.
+        foreach ([Models\PipeSpool::class, Models\Cable::class, Models\Equipment::class] as $fed) {
+            $refresh = function (\Illuminate\Database\Eloquent\Model $record) use ($fed) {
+                if (! ModuleRegistry::isModuleEnabled(self::TAB)) {
+                    return;
+                }
+                try {
+                    app(Services\QuantityFeedService::class)->refreshProject((int) $record->project_id, $fed);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            };
+            $fed::saved($refresh);
+            $fed::deleted($refresh);
+        }
+        Models\WeldJoint::saved(function (Models\WeldJoint $joint) {
+            if (($joint->wasChanged('status') || $joint->wasRecentlyCreated || $joint->wasChanged('spool_id')) && ModuleRegistry::isModuleEnabled(self::TAB)) {
+                app(Services\SpoolService::class)->jointChanged($joint);
             }
         });
 

@@ -5,8 +5,10 @@ namespace App\Shipbuilding\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Shipbuilding\Http\Requests\ShipSystemRequest;
 use App\Shipbuilding\Http\Requests\ZoneRequest;
+use App\Shipbuilding\Models\Cable;
 use App\Shipbuilding\Models\Equipment;
 use App\Shipbuilding\Models\HullUnit;
+use App\Shipbuilding\Models\PipeSpool;
 use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\ShipSystem;
 use App\Shipbuilding\Models\WorkPackage;
@@ -106,7 +108,14 @@ class OutfittingTreeController extends Controller
     /** Further sections of the system page (spools and cables, Phase 4b). */
     protected static function systemExtras(ShipSystem $system, array $ids): array
     {
-        return [];
+        return [
+            'spools' => PipeSpool::with('zone:id,code')->whereIn('system_id', $ids)->orderBy('spool_no')->get()
+                ->map(fn (PipeSpool $s) => [...$s->only(['id', 'spool_no', 'nominal_diameter', 'line_class', 'status']), 'zone' => $s->zone?->code])->values(),
+            'cables' => Cable::with(['fromEquipment:id,tag_no', 'toEquipment:id,tag_no'])->whereIn('system_id', $ids)->orderBy('cable_no')->get()
+                ->map(fn (Cable $c) => [...$c->only(['id', 'cable_no', 'cable_type', 'status', 'design_length_m', 'pulled_length_m']), 'from' => $c->fromLabel(), 'to' => $c->toLabel()])->values(),
+            'spoolStatuses' => PipeSpool::STATUSES,
+            'cableStatuses' => Cable::STATUSES,
+        ];
     }
 
     public function storeSystem(ShipSystemRequest $request, Project $project): RedirectResponse

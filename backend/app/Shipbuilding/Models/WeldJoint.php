@@ -33,7 +33,7 @@ class WeldJoint extends Model
     protected $attributes = ['status' => 'planned'];
 
     protected $fillable = [
-        'project_id', 'hull_unit_id', 'joint_no', 'drawing_no', 'drawing_revision', 'joint_type', 'part_a_id', 'part_b_id',
+        'project_id', 'hull_unit_id', 'spool_id', 'joint_no', 'drawing_no', 'drawing_revision', 'joint_type', 'part_a_id', 'part_b_id',
         'material_group', 'thickness_mm', 'length_mm', 'position', 'wps_id', 'ndt_requirements',
     ];
 
@@ -62,6 +62,11 @@ class WeldJoint extends Model
     public function hullUnit(): BelongsTo
     {
         return $this->belongsTo(HullUnit::class)->withTrashed();
+    }
+
+    public function spool(): BelongsTo
+    {
+        return $this->belongsTo(PipeSpool::class, 'spool_id')->withTrashed();
     }
 
     public function partA(): BelongsTo

@@ -81,3 +81,16 @@ export const PART_STATUS_LABELS = { planned: 'Planned', nested: 'Nested', cut: '
 
 /** A length in mm without trailing zeros: 10000, 1250.5. */
 export const mm = (v) => (v === null || v === undefined || v === '' ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 }));
+
+// Phase 4b — spools, cables, quantity-fed work packages.
+export const SPOOL_STATUS_LABELS = {
+    planned: 'Planned', fabricated: 'Fabricated', welded: 'Welded', ndt_accepted: 'NDT accepted', pressure_tested: 'Pressure tested',
+    coated: 'Coated', delivered: 'Delivered', installed: 'Installed', system_tested: 'System tested',
+};
+export const CABLE_STATUS_LABELS = {
+    planned: 'Planned', pulled: 'Pulled', terminated_from: 'One end terminated', terminated_to: 'Both ends terminated', insulation_tested: 'Insulation tested', connected: 'Connected',
+};
+export const QUANTITY_SOURCE_LABELS = {
+    spools_installed: 'Spools installed', cable_metres_pulled: 'Cable metres pulled', cable_ends_terminated: 'Cable ends terminated', equipment_installed: 'Equipment installed',
+};
+export const CHECKLIST_ITEM_LABELS = { foundation: 'Foundation ready', alignment: 'Alignment values', connection: 'Connections made' };

@@ -105,7 +105,9 @@ class OutfittingTest extends TestCase
         $this->assertSame('2026-12-25', $pump->fresh()->preservationDueOn()->toDateString());
         $this->getJson("/admin/shipbuilding/equipment/{$pump->id}/details")->assertJsonPath('preservations.0.note', 'Shaft turned, seals dry');
 
-        // Status steps forward; installed_at follows; commissioned needs no preservation.
+        // Status steps forward (installed needs the foundation on the checklist, Phase 4b);
+        // installed_at follows; commissioned needs no preservation.
+        $this->post("/admin/shipbuilding/equipment/{$pump->id}/checklist", ['item' => 'foundation'])->assertSessionHas('success');
         $this->post("/admin/shipbuilding/equipment/{$pump->id}/advance")->assertSessionHas('success');
         $this->assertSame('installed', $pump->fresh()->status);
         $this->assertNotNull($pump->fresh()->installed_at);

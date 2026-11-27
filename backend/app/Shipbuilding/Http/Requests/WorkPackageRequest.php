@@ -3,6 +3,7 @@
 namespace App\Shipbuilding\Http\Requests;
 
 use App\Shipbuilding\Models\WorkPackage;
+use App\Shipbuilding\Services\QuantityFeedService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -21,6 +22,9 @@ class WorkPackageRequest extends FormRequest
     {
         /** @var WorkPackage|null $package */
         $package = $this->route('work_package');
+        $projectId = $package?->project_id ?? $this->route('project')?->id;
+        // Typed quantities need their unit and plan; a fed quantity brings both.
+        $manualQuantity = fn () => $this->input('progress_method') === 'quantity' && blank($this->input('quantity_source'));
 
         return [
             'order_no' => ['required', 'string', 'max:100', Rule::unique('work_orders', 'order_no')->ignore($package?->work_order_id)],
@@ -29,7 +33,7 @@ class WorkPackageRequest extends FormRequest
             'product_type_id' => [$package ? 'nullable' : 'required', 'integer', Rule::exists('product_types', 'id')],
             'hull_unit_id' => [
                 'nullable', 'integer',
-                Rule::exists('sb_hull_units', 'id')->where('project_id', $package?->project_id ?? $this->route('project')?->id)->whereNull('deleted_at'),
+                Rule::exists('sb_hull_units', 'id')->where('project_id', $projectId)->whereNull('deleted_at'),
             ],
             'stage' => ['required', Rule::in(WorkPackage::STAGES)],
             'discipline' => ['required', Rule::in(WorkPackage::DISCIPLINES)],
@@ -40,9 +44,13 @@ class WorkPackageRequest extends FormRequest
             'steel_weight_t' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'progress_method' => ['required', Rule::in(WorkPackage::PROGRESS_METHODS)],
             'progress_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'quantity_unit' => ['nullable', 'required_if:progress_method,quantity', Rule::in(WorkPackage::QUANTITY_UNITS)],
-            'planned_quantity' => ['nullable', 'required_if:progress_method,quantity', 'numeric', 'gt:0'],
+            'quantity_unit' => ['nullable', Rule::requiredIf($manualQuantity), Rule::in(WorkPackage::QUANTITY_UNITS)],
+            'planned_quantity' => ['nullable', Rule::requiredIf($manualQuantity), 'numeric', 'gt:0'],
             'done_quantity' => ['nullable', 'numeric', 'min:0'],
+            // Phase 4b: a quantity fed from the outfitting records, scoped to a zone and/or system.
+            'quantity_source' => ['nullable', Rule::in(array_keys(QuantityFeedService::SOURCES))],
+            'zone_id' => ['nullable', 'integer', Rule::exists('sb_zones', 'id')->where('project_id', $projectId)->whereNull('deleted_at')],
+            'system_id' => ['nullable', 'integer', Rule::exists('sb_systems', 'id')->where('project_id', $projectId)->whereNull('deleted_at')],
         ];
     }
 
@@ -59,9 +67,24 @@ class WorkPackageRequest extends FormRequest
             return $data;
         }
 
+        // A quantity source only means something for quantity-measured packages; when
+        // set, the feed fills unit, done quantity and progress after saving.
+        if (($data['progress_method'] ?? null) !== 'quantity') {
+            $data['quantity_source'] = null;
+        }
+        // A fed package left without a planned quantity plans the whole scope, and keeps
+        // following it as spools, cables or equipment are added.
+        $data['quantity_auto_planned'] = ! empty($data['quantity_source']) && (float) ($data['planned_quantity'] ?? 0) <= 0;
+        if (! empty($data['quantity_source'])) {
+            $data['quantity_unit'] = QuantityFeedService::SOURCES[$data['quantity_source']];
+            unset($data['done_quantity']);
+        }
+
         match ($data['progress_method'] ?? null) {
             'manual' => $data['progress_pct'] = (float) ($data['progress_pct'] ?? 0),
-            'quantity' => $data['progress_pct'] = round(min(100, 100 * (float) ($data['done_quantity'] ?? 0) / (float) $data['planned_quantity']), 2),
+            'quantity' => $data['progress_pct'] = (float) ($data['planned_quantity'] ?? 0) > 0
+                ? round(min(100, 100 * (float) ($data['done_quantity'] ?? 0) / (float) $data['planned_quantity']), 2)
+                : 0,
             default => null,
         };
         if (! in_array($data['progress_method'] ?? null, ['manual', 'quantity'], true)) {

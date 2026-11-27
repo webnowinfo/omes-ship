@@ -47,6 +47,7 @@ class WorkPackage extends Model
     protected $fillable = [
         'work_order_id', 'project_id', 'hull_unit_id', 'stage', 'discipline', 'contractor_company_id', 'budget_hours', 'steel_weight_t',
         'progress_method', 'progress_pct', 'quantity_unit', 'planned_quantity', 'done_quantity', 'actual_start_at', 'actual_finish_at',
+        'quantity_source', 'quantity_auto_planned', 'zone_id', 'system_id',
     ];
 
     protected function casts(): array
@@ -57,6 +58,7 @@ class WorkPackage extends Model
             'progress_pct' => 'decimal:2',
             'planned_quantity' => 'decimal:3',
             'done_quantity' => 'decimal:3',
+            'quantity_auto_planned' => 'boolean',
             'actual_start_at' => 'datetime',
             'actual_finish_at' => 'datetime',
         ];
