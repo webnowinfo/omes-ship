@@ -16,3 +16,4 @@ Route::post('projects/{project}/inspections/{inspection_request}/sign', [PortalC
 Route::get('projects/{project}/drawings/{drawing}', [PortalController::class, 'drawing'])->name('drawings.show');
 Route::post('projects/{project}/punch', [PortalController::class, 'raisePunch'])->name('punch.store');
 Route::post('projects/{project}/punch/{punch_item}/step', [PortalController::class, 'punchStep'])->name('punch.step');
+Route::post('projects/{project}/completions/{system_completion}/sign', [PortalController::class, 'signCompletion'])->name('completions.sign');

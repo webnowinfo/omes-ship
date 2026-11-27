@@ -16,7 +16,7 @@ class PunchStepRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'step' => ['required', Rule::in(['clear', 'verify', 'reject', 'close'])],
+            'step' => ['required', Rule::in(['clear', 'verify', 'reject', 'close', 'agree'])],
             'note' => ['nullable', 'string', 'max:1000'],
         ];
     }

@@ -121,7 +121,7 @@ export default function ProjectPunch() {
         { key: 'due_date', label: __('Due'), filter: 'date', render: (r) => (r.due_date ? <span className={r.overdue ? 'text-om-blocked font-medium' : ''}>{r.due_date}</span> : '—') },
         {
             key: 'status', label: __('Status'), filter: 'select', options: statuses.map((s) => ({ value: s, label: PUNCH_STATUS_LABELS[s] ?? s })),
-            render: (r) => <span title={r.clearance_note ?? undefined}>{__(PUNCH_STATUS_LABELS[r.status] ?? r.status)}{r.test_no && <span className="text-om-faint font-mono"> · {r.test_no}</span>}</span>,
+            render: (r) => <span title={r.clearance_note ?? undefined}>{__(PUNCH_STATUS_LABELS[r.status] ?? r.status)}{r.test_no && <span className="text-om-faint font-mono"> · {r.test_no}</span>}{r.owner_agreed_at && <span className="text-om-faint"> · {__('owner agreed')}</span>}</span>,
         },
     ];
 
@@ -157,6 +157,7 @@ export default function ProjectPunch() {
                         { label: __('Send back'), icon: 'undo-2', onClick: () => setNote({ item: r, step: 'reject' }) },
                     ] : []),
                     ...(r.status === 'verified' ? [{ label: __('Close'), icon: 'lock', onClick: () => post(r, 'close') }] : []),
+                    ...(r.category === 'C' && r.status !== 'closed' && !r.owner_agreed_at ? [{ label: __('Owner agrees to leave it open at delivery'), icon: 'handshake', onClick: () => post(r, 'agree') }] : []),
                     { label: __('Photos'), icon: 'camera', onClick: () => setPhotos(r) },
                     { label: __('Edit'), icon: 'edit', onClick: () => drawer.edit(r) },
                     { label: __('Delete'), icon: 'delete', variant: 'danger', confirm: { title: __('Delete punch item :punch?', { punch: r.punch_no }), confirmLabel: __('Delete') }, onClick: () => router.delete(`/admin/shipbuilding/punch-items/${r.id}`, { preserveScroll: true }) },

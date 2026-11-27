@@ -88,6 +88,7 @@ class PunchController extends Controller
                 ...$p->only(['id', 'punch_no', 'system_id', 'zone_id', 'test_id', 'category', 'description', 'location', 'raised_by_party', 'responsible_trade_id', 'contractor_company_id', 'status', 'clearance_note']),
                 'system_code' => $p->system_code, 'zone_code' => $p->zone_code, 'test_no' => $p->test_no, 'trade_name' => $p->trade_name,
                 'due_date' => $p->due_date?->toDateString(), 'overdue' => $p->overdue(), 'photos' => (int) $p->photos,
+                'owner_agreed_at' => $p->owner_agreed_at?->toDateString(),
             ]);
     }
 
@@ -125,9 +126,14 @@ class PunchController extends Controller
                 'verify' => $this->punch->verify($punchItem, $request->user()),
                 'reject' => $this->punch->reject($punchItem, $note),
                 'close' => $this->punch->close($punchItem, $request->user()),
+                'agree' => $this->punch->ownerAgree($punchItem, $request->user()),
             };
         } catch (ValidationException $e) {
             return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        if ($request->validated('step') === 'agree') {
+            return back()->with('success', __('Owner agreement recorded: :punch may stay open at delivery.', ['punch' => $punchItem->punch_no]));
         }
 
         return back()->with('success', __('Punch item :punch is now :status.', ['punch' => $punchItem->punch_no, 'status' => mb_strtolower(__(self::statusLabel($punchItem->status)))]));

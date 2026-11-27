@@ -122,6 +122,20 @@ class ShipbuildingServiceProvider extends ServiceProvider
             }
         });
 
+        // Delivery (Phase 5b): the delivery milestone's actual date needs every system
+        // handed over and no open A or B punch items (C only with the owner's
+        // agreement) — on the model, so it holds for every path that sets it.
+        Models\Milestone::saving(function (Models\Milestone $milestone) {
+            if ($milestone->type !== 'delivery' || $milestone->actual_date === null || ! $milestone->isDirty('actual_date')
+                || ! ModuleRegistry::isModuleEnabled(self::TAB)) {
+                return;
+            }
+            $project = Models\Project::find($milestone->project_id);
+            if ($project && ($problems = app(Services\DeliveryDossierService::class)->deliveryProblems($project))) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['actual_date' => __('Not ready for delivery: :problems', ['problems' => implode(' ', $problems)])]);
+            }
+        });
+
         // Class surveyors and owner representatives land in their portal, not the admin.
         $filters->addFilter('auth.landing_url', function ($url, array $context) {
             $user = $context['user'] ?? null;

@@ -1298,6 +1298,39 @@ Setting the project's `delivery` milestone `actual_date` requires every system `
     - the generator and fuel oil transfer tests are planned. Their readiness shows generator No. 2 not connected, its open A item, and the pump cables still to test.
   - **Punch items:** six across A/B/C. One is cleared and waiting for the owner (maria.lund) to verify it in the portal, and one is overdue.
 
+**Phase 5b — system completion, trials, delivery dossier**
+
+- **Tables:**
+  - `sb_system_completions` (one row per system and stage, partial unique);
+  - `sb_trial_campaigns`, and `sb_tests.campaign_id`;
+  - `sb_punch_items.owner_agreed_at` / `owner_agreed_by_id`, for category C at delivery.
+- **Signatures (decision):** the plan's `signed_yard_by_id`, `signed_owner_by_id`, `signed_at` become a yard signature and an owner countersignature, each with its own time. A stage counts only once both have signed.
+  - The owner countersigns in the **portal**, or the yard records the owner's paper signature (`owner_on_behalf`).
+  - Withdrawing a stage soft-deletes it. That is refused while a later stage is signed on the system, or on a subsystem relying on it.
+- **Coverage (decision):** a stage signed on a system covers its subsystems, and the rules are checked over the subtree. One signature for "72 Fuel oil systems" therefore completes 721 and 722, while each subsystem can still be signed on its own first.
+- **Rules:**
+  - **Mechanical completion:** no open category-A punch items.
+  - **Commissioned:** mechanical completion covered, plus at least one test, every test passed or passed with punch. A failed test that was retested counts by its retest.
+  - **Handed over:** commissioned covered.
+  - When "commissioned" completes, the system's connected equipment becomes **commissioned**.
+- **Trials:** a campaign is a dock trial or the sea trials, with planned and actual dates; its status is planned, under way or completed.
+  - Its trial items are ordinary system tests (readiness, results, witnesses, retests), limited to procedures of the matching stage.
+  - **Decision:** the inclining test goes with the dock campaign, since it is done at the quay. Ship-level items (speed, crash stop …) run on a system for the whole ship (the demo uses SFI group *1 Ship general*).
+- **Delivery rule** (`DeliveryDossierService::deliveryProblems`): every system handed over (or covered), and no open A or B punch items.
+  - **Decision:** an open C item also needs the owner's agreement, recorded in the portal or on the punch list. "May stay open with owner agreement" is then on record, not assumed.
+  - The rule guards the `delivery` milestone's **actual date** on the model, like the steel-release guard, so it holds for every path that sets it.
+- **Delivery dossier:** one ZIP:
+  - `00-index.pdf` (dompdf) with a completeness table and the seven sections as tables;
+  - `01-steel-certificates/<unit>/`, `02-welding/ndt-reports/` and `05-equipment/<tag>/`.
+  - Each section reports its gaps, for example lots without a certificate scan, equipment without a serial number or documents, tests not passed, inspections not signed, and C items without agreement.
+- **Pages:**
+  - project tabs **Commissioning** (systems × stages, with tests, open A/B/C, and sign / countersign / withdraw), **Trials** and **Dossier** (completeness, delivery blockers, download);
+  - the portal gains the owner's completions to countersign and the C items to agree to.
+- **Demo data (NB-118):**
+  - **Completions:** propeller and shafting is mechanically complete (owner countersigned in the portal). The shore connection waits for the owner's countersignature (maria.lund).
+  - **Trials:** the dock trial (main engine, inclining test) and the sea trials (speed, endurance, crash stop, turning circle, anchoring, steering gear, noise and vibration) are planned campaigns with their trial items.
+  - **Dossier:** the page lists what is still open.
+
 ---
 
 ## 8. Testing

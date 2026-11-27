@@ -477,7 +477,7 @@ class ShipyardDemoSeederTest extends TestCase
     {
         $this->seed(ShipyardDemoSeeder::class);
         $project = Project::where('code', 'NB-118')->firstOrFail();
-        $tests = \App\Shipbuilding\Models\SystemTest::with('system')->where('project_id', $project->id)->get();
+        $tests = \App\Shipbuilding\Models\SystemTest::with('system')->where('project_id', $project->id)->whereNull('campaign_id')->get();
 
         $this->assertEqualsCanonicalizing(['passed', 'failed', 'in_progress', 'planned', 'planned'], $tests->pluck('status')->all());
         $retest = $tests->firstWhere('status', 'in_progress');
@@ -494,6 +494,26 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertCount(6, $punch);
         $this->assertSame(1, $punch->filter(fn ($p) => $p->overdue())->count());
         $this->assertSame('owner', $punch->firstWhere('status', 'cleared')->raised_by_party);
+    }
+
+    public function test_nb118_heads_for_delivery_with_completions_trials_and_a_dossier(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+        $project = Project::where('code', 'NB-118')->firstOrFail();
+        $completions = \App\Shipbuilding\Models\SystemCompletion::with('system')->get()->keyBy(fn ($c) => $c->system->code);
+
+        $this->assertTrue($completions['631']->isComplete());
+        $this->assertFalse($completions['876']->isComplete());
+        $this->assertSame('maria.lund', $completions['631']->ownerSigner->username);
+
+        $campaigns = \App\Shipbuilding\Models\TrialCampaign::withCount('tests')->where('project_id', $project->id)->get()->keyBy('kind');
+        $this->assertSame(2, $campaigns['dock']->tests_count);
+        $this->assertSame(7, $campaigns['sea']->tests_count);
+        $this->assertSame('planned', $campaigns['sea']->status());
+
+        $dossier = app(\App\Shipbuilding\Services\DeliveryDossierService::class);
+        $this->assertCount(7, $dossier->sections($project));
+        $this->assertNotEmpty($dossier->deliveryProblems($project));
     }
 
     public function test_reseeding_is_idempotent(): void
@@ -562,6 +582,8 @@ class ShipyardDemoSeederTest extends TestCase
             'tests' => DB::table('sb_tests')->count(),
             'test_results' => DB::table('sb_test_results')->whereNotNull('is_passed')->count(),
             'punch' => DB::table('sb_punch_items')->count(),
+            'completions' => DB::table('sb_system_completions')->count(),
+            'campaigns' => DB::table('sb_trial_campaigns')->count(),
         ];
     }
 }

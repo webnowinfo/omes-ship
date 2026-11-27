@@ -12,6 +12,8 @@ use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\ProjectMember;
 use App\Shipbuilding\Models\PunchItem;
 use App\Shipbuilding\Models\ShipSystem;
+use App\Shipbuilding\Models\SystemCompletion;
+use App\Shipbuilding\Services\CompletionService;
 use App\Shipbuilding\Services\InspectionService;
 use App\Shipbuilding\Services\PunchService;
 use Illuminate\Http\RedirectResponse;
@@ -62,7 +64,28 @@ class PortalController extends Controller
                 ->orderByRaw("CASE WHEN status = 'cleared' THEN 0 WHEN status = 'open' THEN 1 ELSE 2 END")->orderBy('punch_no')->get()
                 ->map(fn (PunchItem $p) => [...$p->only(['id', 'punch_no', 'category', 'description', 'location', 'status', 'clearance_note']), 'system' => $p->system?->code]),
             'systems' => ShipSystem::where('project_id', $project->id)->orderBy('code')->get(['id', 'code', 'name']),
+            // Phase 5b, owner only: completions to countersign, and category-C items to agree to leave open.
+            'completions' => $party === 'owner' ? SystemCompletion::with(['system:id,code,name', 'yardSigner:id,name'])
+                ->whereHas('system', fn ($q) => $q->where('project_id', $project->id))->whereNotNull('signed_at')->whereNull('owner_signed_at')->get()
+                ->map(fn (SystemCompletion $c) => ['id' => $c->id, 'stage' => $c->stage, 'system' => $c->system ? "{$c->system->code} {$c->system->name}" : null, 'yard' => $c->yardSigner?->name, 'signed_at' => $c->signed_at?->toDateString(), 'notes' => $c->notes])
+                ->values() : [],
+            'openC' => $party === 'owner' ? PunchItem::where('project_id', $project->id)->where('category', 'C')->whereIn('status', PunchItem::OPEN)->whereNull('owner_agreed_at')->orderBy('punch_no')->get()
+                ->map(fn (PunchItem $p) => $p->only(['id', 'punch_no', 'description', 'location', 'status'])) : [],
         ]);
+    }
+
+    /** The owner countersigns a completion stage the yard has signed. */
+    public function signCompletion(Request $request, Project $project, SystemCompletion $systemCompletion, CompletionService $completion): RedirectResponse
+    {
+        abort_unless($systemCompletion->system?->project_id === $project->id, 404);
+        abort_unless(ProjectMember::where('project_id', $project->id)->where('user_id', $request->user()->id)->value('party') === 'owner', 403);
+        try {
+            $completion->signOwner($systemCompletion, $request->user());
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('success', __(':stage of :system is complete.', ['stage' => __(CompletionService::stageLabel($systemCompletion->stage)), 'system' => $systemCompletion->system?->code]));
     }
 
     /** A member raises a punch item in the name of their own party. */
@@ -81,13 +104,20 @@ class PortalController extends Controller
     {
         abort_unless($punchItem->project_id === $project->id, 404);
         $party = ProjectMember::where('project_id', $project->id)->where('user_id', $request->user()->id)->value('party');
-        abort_unless(in_array($request->validated('step'), ['verify', 'reject'], true), 403);
+        $step = $request->validated('step');
+        abort_unless(in_array($step, ['verify', 'reject'], true) || ($step === 'agree' && $party === 'owner'), 403);
         try {
-            $request->validated('step') === 'verify'
-                ? $punch->verify($punchItem, $request->user(), $party)
-                : $punch->reject($punchItem, $request->validated('note'), $party);
+            match ($step) {
+                'verify' => $punch->verify($punchItem, $request->user(), $party),
+                'reject' => $punch->reject($punchItem, $request->validated('note'), $party),
+                'agree' => $punch->ownerAgree($punchItem, $request->user()),
+            };
         } catch (ValidationException $e) {
             return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        if ($step === 'agree') {
+            return back()->with('success', __('Owner agreement recorded: :punch may stay open at delivery.', ['punch' => $punchItem->punch_no]));
         }
 
         return back()->with('success', $punchItem->status === 'verified' ? __('Punch item :punch verified.', ['punch' => $punchItem->punch_no]) : __('Punch item :punch sent back to the yard.', ['punch' => $punchItem->punch_no]));

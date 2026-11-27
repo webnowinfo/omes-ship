@@ -42,7 +42,7 @@ class CommissioningService
 {
     public function __construct(private InspectionService $inspections) {}
 
-    public function create(Project $project, ShipSystem $system, TestProcedure $procedure, ?string $plannedAt, ?SystemTest $retestOf = null): SystemTest
+    public function create(Project $project, ShipSystem $system, TestProcedure $procedure, ?string $plannedAt, ?SystemTest $retestOf = null, ?int $campaignId = null): SystemTest
     {
         if ($system->project_id !== $project->id) {
             throw ValidationException::withMessages(['system_id' => __('The system belongs to another project.')]);
@@ -51,12 +51,12 @@ class CommissioningService
             throw ValidationException::withMessages(['test_procedure_id' => __('Procedure :code has no items yet.', ['code' => $procedure->label()])]);
         }
 
-        return DB::transaction(function () use ($project, $system, $procedure, $plannedAt, $retestOf) {
+        return DB::transaction(function () use ($project, $system, $procedure, $plannedAt, $retestOf, $campaignId) {
             $test = SystemTest::create([
                 'project_id' => $project->id, 'test_no' => $this->nextNumber($project), 'system_id' => $system->id,
                 'test_procedure_id' => $procedure->id, 'procedure_code' => $procedure->code, 'procedure_revision' => $procedure->revision,
                 'title' => $procedure->title, 'stage' => $procedure->stage, 'planned_at' => $plannedAt ? Carbon::parse($plannedAt) : null,
-                'retest_of_id' => $retestOf?->id,
+                'retest_of_id' => $retestOf?->id, 'campaign_id' => $campaignId ?? $retestOf?->campaign_id,
             ]);
             foreach ($procedure->items as $item) {
                 TestResult::create(['test_id' => $test->id, ...$item->only(TestProcedureItem::FROZEN)]);

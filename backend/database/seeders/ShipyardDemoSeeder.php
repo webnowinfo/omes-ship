@@ -135,6 +135,84 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedOutfitting();
         $this->seedPipingAndCables();
         $this->seedCommissioning();
+        $this->seedDelivery();
+    }
+
+    // ── System completion and trials (Shipbuilding Phase 5b) ─────────────────
+
+    /**
+     * NB-118 towards delivery:
+     *  - propeller and shafting (631) is mechanically complete — signed by the
+     *    yard and countersigned by the owner in the portal;
+     *  - the shore connection (876) is mechanically complete on the yard's
+     *    side and waits for the owner's countersignature (portal: maria.lund);
+     *  - the dock trial (main engine, inclining) and the sea trials (speed,
+     *    endurance, crash stop, turning circle, anchoring, steering gear,
+     *    noise and vibration) are planned as campaigns with their trial items,
+     *    on a new system "1 Ship general — trials and performance";
+     *  - the dossier page shows every section's gaps; delivery is still far.
+     */
+    private function seedDelivery(): void
+    {
+        $project = Project::where('code', 'NB-118')->first();
+        if (! $project || \App\Shipbuilding\Models\TrialCampaign::where('project_id', $project->id)->exists()) {
+            return;
+        }
+        $system = fn (string $c) => \App\Shipbuilding\Models\ShipSystem::where('project_id', $project->id)->where('code', $c)->first();
+        if (! $system('631') || ! $system('876')) {
+            return;
+        }
+        $yard = User::where('username', 'krzysztof.wojcik')->first() ?? User::orderBy('id')->first();
+        $owner = User::where('username', 'maria.lund')->first() ?? $yard;
+        $completion = app(\App\Shipbuilding\Services\CompletionService::class);
+
+        $mc = $completion->signYard($system('631'), 'mechanical_completion', $yard, 'Shafting, stern tube and propeller complete; MCC-GEN passed.');
+        $completion->signOwner($mc, $owner);
+        $mc->forceFill(['signed_at' => now()->subDays(5)->setTime(15, 0), 'owner_signed_at' => now()->subDays(4)->setTime(10, 0)])->save();
+        $completion->signYard($system('876'), 'mechanical_completion', $yard, 'Box and shore cable installed and connected.')
+            ->forceFill(['signed_at' => now()->subDays(1)->setTime(16, 0)])->save();
+
+        // Trial procedures: what each trial item checks.
+        $procedures = [];
+        foreach ([
+            'DT-ME' => ['Main engine dock trial', 'dock_trial', [['Start from the bridge, ECR and local stand', 'boolean'], ['Exhaust temperature spread at 50 % load', 'number', '°C', null, 40], ['Shutdowns and slowdowns tested', 'boolean']]],
+            'IT-01' => ['Inclining test', 'inclining', [['Weights and pendulums as per the procedure', 'boolean'], ['Metacentric height GM', 'number', 'm', 0.15, null]]],
+            'ST-SPEED' => ['Speed trial', 'sea_trial', [['Speed at 85 % MCR, mean of double runs', 'number', 'kn', 13.5, null], ['Sea state and wind recorded', 'text']]],
+            'ST-ENDUR' => ['Endurance trial', 'sea_trial', [['Four hours at 100 % MCR without alarms', 'boolean'], ['Fuel consumption at 85 % MCR', 'number', 'g/kWh', null, 175]]],
+            'ST-CRASH' => ['Crash stop', 'sea_trial', [['Full ahead to full astern: stopping distance', 'number', 'm', null, 1200], ['Time to stop', 'number', 's', null, 300]]],
+            'ST-TURN' => ['Turning circle', 'sea_trial', [['Tactical diameter, port', 'number', 'm', null, 600], ['Tactical diameter, starboard', 'number', 'm', null, 600]]],
+            'ST-ANCHOR' => ['Anchoring trial', 'sea_trial', [['Drop and heave each anchor at 3 shackles', 'boolean'], ['Mean hoisting speed', 'number', 'm/min', 9, null]]],
+            'ST-STEER' => ['Steering gear trial', 'sea_trial', [['Hard over to hard over, one pump', 'number', 's', null, 28], ['Emergency steering from the steering gear room', 'boolean']]],
+            'ST-NOISE' => ['Noise and vibration measurements', 'sea_trial', [['Noise in cabins', 'number', 'dB(A)', null, 60], ['Vibration on the bridge deck', 'number', 'mm/s', null, 6]]],
+        ] as $code => [$title, $stage, $items]) {
+            $procedures[$code] = \App\Shipbuilding\Models\TestProcedure::firstOrCreate(['code' => $code, 'revision' => 'A'], ['title' => $title, 'stage' => $stage, 'is_active' => true]);
+            if (! $procedures[$code]->items()->exists()) {
+                foreach ($items as $i => $item) {
+                    \App\Shipbuilding\Models\TestProcedureItem::create([
+                        'test_procedure_id' => $procedures[$code]->id, 'sort_order' => 10 * ($i + 1), 'description' => $item[0], 'value_type' => $item[1],
+                        'unit' => $item[2] ?? null, 'min' => $item[3] ?? null, 'max' => $item[4] ?? null, 'witness_owner' => true, 'witness_class' => true,
+                    ]);
+                }
+            }
+        }
+
+        $ship = \App\Shipbuilding\Models\ShipSystem::firstOrCreate(['project_id' => $project->id, 'code' => '1'], ['name' => 'Ship general — trials and performance', 'discipline' => 'other', 'commissioning_order' => 90]);
+        $service = app(\App\Shipbuilding\Services\CommissioningService::class);
+        foreach ([
+            ['dock', 'Dock trial', 14, 15, [['DT-ME', '601'], ['IT-01', '1']], 'Main engine and auxiliaries at the quay, then the inclining test.'],
+            ['sea', 'Sea trials 1 — Baltic', 30, 33, [['ST-SPEED', '1'], ['ST-ENDUR', '1'], ['ST-CRASH', '1'], ['ST-TURN', '1'], ['ST-ANCHOR', '1'], ['ST-STEER', '1'], ['ST-NOISE', '1']], 'Owner and class on board; crew of the yard.'],
+        ] as [$kind, $name, $from, $to, $items, $notes]) {
+            $campaign = \App\Shipbuilding\Models\TrialCampaign::create([
+                'project_id' => $project->id, 'kind' => $kind, 'name' => $name, 'notes' => $notes,
+                'planned_start' => now()->addDays($from)->toDateString(), 'planned_end' => now()->addDays($to)->toDateString(),
+            ]);
+            foreach ($items as $n => [$code, $sfi]) {
+                $target = $sfi === '1' ? $ship : $system($sfi);
+                if ($target) {
+                    $service->create($project, $target, $procedures[$code], now()->addDays($from)->addHours(8 + 2 * $n)->toDateTimeString(), null, $campaign->id);
+                }
+            }
+        }
     }
 
     // ── Test procedures, system tests, punch list (Shipbuilding Phase 5a) ────

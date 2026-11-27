@@ -52,6 +52,7 @@ class PunchItem extends Model
             'cleared_at' => 'datetime',
             'verified_at' => 'datetime',
             'closed_at' => 'datetime',
+            'owner_agreed_at' => 'datetime',
         ];
     }
 

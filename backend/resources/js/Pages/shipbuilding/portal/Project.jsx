@@ -3,7 +3,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Button } from '@openmes/ui';
 import PortalLayout from '../../../components/shipbuilding/PortalLayout';
 import InspectionList, { PARTY_LABELS } from '../../../components/shipbuilding/InspectionList';
-import { PUNCH_STATUS_LABELS } from '../../../components/shipbuilding/labels';
+import { COMPLETION_STAGE_LABELS, PUNCH_STATUS_LABELS } from '../../../components/shipbuilding/labels';
 import { __ } from '../../../lib/i18n';
 
 /** The punch items one's party raised: raise new ones on the walk-down, verify what the yard cleared. */
@@ -64,9 +64,47 @@ function PunchSection({ project, party, punch, systems }) {
     );
 }
 
+/** For the owner: system completions to countersign, and category-C punch items to agree to leave open at delivery. */
+function OwnerSection({ project, completions, openC }) {
+    if (completions.length === 0 && openC.length === 0) return null;
+    const base = `/shipbuilding-portal/projects/${project.id}`;
+
+    return (
+        <>
+            {completions.length > 0 && (
+                <>
+                    <h2 className="text-[15px] font-semibold text-om-ink mt-6 mb-2">{__('System completions to countersign')}</h2>
+                    <div className="bg-om-card border border-om-line rounded-om divide-y divide-om-line text-[13px]">
+                        {completions.map((c) => (
+                            <div key={c.id} className="px-4 py-2 flex flex-wrap justify-between gap-3">
+                                <span><strong>{__(COMPLETION_STAGE_LABELS[c.stage] ?? c.stage)}</strong> · {c.system} <span className="text-om-faint">· {__('signed by the yard :date (:by)', { date: c.signed_at, by: c.yard ?? '—' })}</span>{c.notes && <div className="text-om-muted">{c.notes}</div>}</span>
+                                <Button size="sm" onClick={() => window.confirm(__('Countersign :stage of :system?', { stage: __(COMPLETION_STAGE_LABELS[c.stage] ?? c.stage), system: c.system }))
+                                    && router.post(`${base}/completions/${c.id}/sign`, {}, { preserveScroll: true })}>{__('Countersign')}</Button>
+                            </div>
+                        ))}
+                    </div>
+                </>
+            )}
+            {openC.length > 0 && (
+                <>
+                    <h2 className="text-[15px] font-semibold text-om-ink mt-6 mb-2">{__('Category-C items to stay open at delivery')}</h2>
+                    <div className="bg-om-card border border-om-line rounded-om divide-y divide-om-line text-[13px]">
+                        {openC.map((p) => (
+                            <div key={p.id} className="px-4 py-2 flex flex-wrap justify-between gap-3">
+                                <span><span className="font-mono text-om-ink">{p.punch_no}</span> {p.description}{p.location && <span className="text-om-faint"> · {p.location}</span>}</span>
+                                <Button size="sm" variant="secondary" onClick={() => router.post(`${base}/punch/${p.id}/step`, { step: 'agree' }, { preserveScroll: true })}>{__('Agree to leave open')}</Button>
+                            </div>
+                        ))}
+                    </div>
+                </>
+            )}
+        </>
+    );
+}
+
 /** A project in the portal: its inspections (signing one's own party), the party's punch items and the released drawings. */
 export default function PortalProject() {
-    const { project, party, requests = [], drawings = [], punch = [], systems = [] } = usePage().props;
+    const { project, party, requests = [], drawings = [], punch = [], systems = [], completions = [], openC = [] } = usePage().props;
 
     return (
         <>
@@ -77,6 +115,8 @@ export default function PortalProject() {
 
             <h2 className="text-[15px] font-semibold text-om-ink mb-2">{__('Inspections')}</h2>
             <InspectionList requests={requests} canSign={(p) => p === party} signUrl={(r) => `/shipbuilding-portal/projects/${project.id}/inspections/${r.id}/sign`} />
+
+            {party === 'owner' && <OwnerSection project={project} completions={completions} openC={openC} />}
 
             {['owner', 'class'].includes(party) && <PunchSection project={project} party={party} punch={punch} systems={systems} />}
 

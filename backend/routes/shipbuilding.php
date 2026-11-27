@@ -1,8 +1,10 @@
 <?php
 
 use App\Shipbuilding\Http\Controllers\CableController;
+use App\Shipbuilding\Http\Controllers\CommissioningBoardController;
 use App\Shipbuilding\Http\Controllers\CuttingStationController;
 use App\Shipbuilding\Http\Controllers\DimensionalController;
+use App\Shipbuilding\Http\Controllers\DossierController;
 use App\Shipbuilding\Http\Controllers\DrawingController;
 use App\Shipbuilding\Http\Controllers\EquipmentController;
 use App\Shipbuilding\Http\Controllers\ErectionController;
@@ -32,6 +34,7 @@ use App\Shipbuilding\Http\Controllers\TestProcedureController;
 use App\Shipbuilding\Http\Controllers\TraceabilityController;
 use App\Shipbuilding\Http\Controllers\TradeController;
 use App\Shipbuilding\Http\Controllers\TradeHoursController;
+use App\Shipbuilding\Http\Controllers\TrialController;
 use App\Shipbuilding\Http\Controllers\UnitLevelController;
 use App\Shipbuilding\Http\Controllers\VesselController;
 use App\Shipbuilding\Http\Controllers\VesselTypeController;
@@ -320,3 +323,16 @@ Route::post('punch-items/{punch_item}/step', [PunchController::class, 'step'])->
 Route::get('punch-items/{punch_item}/photos', [PunchController::class, 'photos'])->name('punch-items.photos');
 Route::post('punch-items/{punch_item}/photos', [PunchController::class, 'uploadPhoto'])->name('punch-items.photos.store');
 Route::get('punch-items/{punch_item}/photos/{attachment}', [PunchController::class, 'downloadPhoto'])->name('punch-items.photos.show');
+
+// Phase 5b — system completion, trials, delivery dossier.
+Route::get('projects/{project}/commissioning', [CommissioningBoardController::class, 'index'])->name('projects.commissioning');
+Route::post('systems/{system}/completions', [CommissioningBoardController::class, 'sign'])->name('systems.completions.sign');
+Route::post('system-completions/{system_completion}/owner', [CommissioningBoardController::class, 'ownerSign'])->name('system-completions.owner');
+Route::delete('system-completions/{system_completion}', [CommissioningBoardController::class, 'withdraw'])->name('system-completions.withdraw');
+Route::get('projects/{project}/trials', [TrialController::class, 'index'])->name('projects.trials.index');
+Route::post('projects/{project}/trials', [TrialController::class, 'store'])->name('projects.trials.store');
+Route::put('trial-campaigns/{trial_campaign}', [TrialController::class, 'update'])->name('trial-campaigns.update');
+Route::delete('trial-campaigns/{trial_campaign}', [TrialController::class, 'destroy'])->name('trial-campaigns.destroy');
+Route::post('trial-campaigns/{trial_campaign}/tests', [TrialController::class, 'storeTest'])->name('trial-campaigns.tests.store');
+Route::get('projects/{project}/dossier', [DossierController::class, 'index'])->name('projects.dossier');
+Route::get('projects/{project}/dossier/download', [DossierController::class, 'download'])->name('projects.dossier.download');

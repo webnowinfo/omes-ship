@@ -103,3 +103,8 @@ export const VALUE_TYPE_LABELS = { boolean: 'Yes / no', number: 'Measured value'
 export const PUNCH_STATUS_LABELS = { open: 'Open', cleared: 'Cleared', verified: 'Verified', closed: 'Closed' };
 export const PUNCH_CATEGORY_LABELS = { A: 'A — before test or mechanical completion', B: 'B — before delivery', C: 'C — may stay open at delivery' };
 export const READINESS_KIND_LABELS = { punch: 'Category A punch item', spool: 'Spool not pressure tested', cable: 'Cable not insulation tested', equipment: 'Equipment not connected' };
+
+// Phase 5b — system completion, trials.
+export const COMPLETION_STAGE_LABELS = { mechanical_completion: 'Mechanical completion', commissioned: 'Commissioned', handed_over: 'Handed over' };
+export const CAMPAIGN_KIND_LABELS = { dock: 'Dock trial', sea: 'Sea trials' };
+export const CAMPAIGN_STATUS_LABELS = { planned: 'Planned', under_way: 'Under way', completed: 'Completed' };

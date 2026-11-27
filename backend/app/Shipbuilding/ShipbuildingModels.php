@@ -53,5 +53,7 @@ final class ShipbuildingModels
         'sb_test_procedure_items' => Models\TestProcedureItem::class,
         'sb_tests' => Models\SystemTest::class,
         'sb_punch_items' => Models\PunchItem::class,
+        'sb_system_completions' => Models\SystemCompletion::class,
+        'sb_trial_campaigns' => Models\TrialCampaign::class,
     ];
 }

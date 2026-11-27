@@ -17,6 +17,21 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **System completion, trials and the delivery dossier (Shipbuilding Phase 5b).**
+  - **Commissioning tab:** every system against mechanical completion, commissioned
+    and handed over. The yard signs and the owner countersigns, in the portal or
+    from a paper signature. A system's stage covers its subsystems.
+    - Mechanical completion needs no open category-A punch items.
+    - Commissioned needs every test passed.
+    - Completing "commissioned" marks the system's equipment commissioned.
+  - **Trials tab:** dock-trial and sea-trial campaigns with planned and actual dates.
+    Their trial items are run as system tests.
+  - **Dossier tab:** shows how complete each of the seven dossier sections is, and
+    downloads one ZIP: an index PDF plus the steel certificates, NDT reports and
+    vendor documents.
+  - **Delivery guard:** the delivery milestone's actual date can only be set once
+    every system is handed over and no A or B punch items are open. Open C items
+    also need the owner's agreement.
 - **Test procedures, system tests and the punch list (Shipbuilding Phase 5a).**
   - **Test procedures:** commissioning checks with acceptance criteria. Each item is
     a yes/no, a measured value within limits, or a text. A procedure can be revised,

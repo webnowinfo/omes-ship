@@ -36,6 +36,7 @@ class SystemTest extends Model
 
     protected $fillable = [
         'project_id', 'test_no', 'system_id', 'test_procedure_id', 'procedure_code', 'procedure_revision', 'title', 'stage', 'planned_at', 'retest_of_id',
+        'campaign_id',
     ];
 
     protected function casts(): array
@@ -75,6 +76,11 @@ class SystemTest extends Model
     public function retestOf(): BelongsTo
     {
         return $this->belongsTo(self::class, 'retest_of_id')->withTrashed();
+    }
+
+    public function campaign(): BelongsTo
+    {
+        return $this->belongsTo(TrialCampaign::class, 'campaign_id')->withTrashed();
     }
 
     public function finishedBy(): BelongsTo

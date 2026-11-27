@@ -67,6 +67,18 @@ class PunchService
         $item->forceFill(['status' => 'closed', 'closed_at' => now(), 'closed_by_id' => $by->id])->save();
     }
 
+    /** Phase 5b: the owner accepts a category-C item staying open at delivery. */
+    public function ownerAgree(PunchItem $item, User $by): void
+    {
+        if ($item->category !== 'C' || ! $item->isOpen()) {
+            throw ValidationException::withMessages(['status' => __('Only an open category-C punch item can stay open at delivery.')]);
+        }
+        if ($item->owner_agreed_at) {
+            throw ValidationException::withMessages(['status' => __('The owner has already agreed to :punch staying open.', ['punch' => $item->punch_no])]);
+        }
+        $item->forceFill(['owner_agreed_at' => now(), 'owner_agreed_by_id' => $by->id])->save();
+    }
+
     private function assertStatus(PunchItem $item, string $status, string $message): void
     {
         if ($item->status !== $status) {
