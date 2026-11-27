@@ -4,14 +4,20 @@ namespace App\Shipbuilding\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Shipbuilding\Http\Requests\InspectionSignRequest;
+use App\Shipbuilding\Http\Requests\PunchItemRequest;
+use App\Shipbuilding\Http\Requests\PunchStepRequest;
 use App\Shipbuilding\Models\Drawing;
 use App\Shipbuilding\Models\InspectionRequest;
 use App\Shipbuilding\Models\Project;
 use App\Shipbuilding\Models\ProjectMember;
+use App\Shipbuilding\Models\PunchItem;
+use App\Shipbuilding\Models\ShipSystem;
 use App\Shipbuilding\Services\InspectionService;
+use App\Shipbuilding\Services\PunchService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -50,7 +56,41 @@ class PortalController extends Controller
                 ->whereNot('status', 'cancelled')->whereHas('parties', fn ($q) => $q->where('party', $party))),
             'drawings' => Drawing::with('hullUnit:id,code')->where('project_id', $project->id)->where('status', 'released')->orderBy('drawing_no')->get()
                 ->map(fn (Drawing $d) => [...$d->only(['id', 'drawing_no', 'revision', 'title']), 'unit' => $d->hullUnit?->code, 'released_at' => $d->released_at?->toDateString(), 'has_file' => $d->attachment_id !== null]),
+            // Phase 5a: the punch items this party raised, still open or closed in the last 30 days.
+            'punch' => PunchItem::with('system:id,code')->where('project_id', $project->id)->where('raised_by_party', $party)
+                ->where(fn ($q) => $q->whereIn('status', PunchItem::OPEN)->orWhere('closed_at', '>=', now()->subDays(30)))
+                ->orderByRaw("CASE WHEN status = 'cleared' THEN 0 WHEN status = 'open' THEN 1 ELSE 2 END")->orderBy('punch_no')->get()
+                ->map(fn (PunchItem $p) => [...$p->only(['id', 'punch_no', 'category', 'description', 'location', 'status', 'clearance_note']), 'system' => $p->system?->code]),
+            'systems' => ShipSystem::where('project_id', $project->id)->orderBy('code')->get(['id', 'code', 'name']),
         ]);
+    }
+
+    /** A member raises a punch item in the name of their own party. */
+    public function raisePunch(PunchItemRequest $request, Project $project, PunchService $punch): RedirectResponse
+    {
+        $party = ProjectMember::where('project_id', $project->id)->where('user_id', $request->user()->id)->value('party');
+        abort_unless(in_array($party, ['owner', 'class'], true), 403);
+        $data = collect($request->validated())->only(['system_id', 'category', 'description', 'location'])->all();
+        $item = $punch->raise($project, [...$data, 'raised_by_party' => $party], $request->user());
+
+        return back()->with('success', __('Punch item :punch raised.', ['punch' => $item->punch_no]));
+    }
+
+    /** The raising party verifies a cleared punch item, or sends it back. */
+    public function punchStep(PunchStepRequest $request, Project $project, PunchItem $punchItem, PunchService $punch): RedirectResponse
+    {
+        abort_unless($punchItem->project_id === $project->id, 404);
+        $party = ProjectMember::where('project_id', $project->id)->where('user_id', $request->user()->id)->value('party');
+        abort_unless(in_array($request->validated('step'), ['verify', 'reject'], true), 403);
+        try {
+            $request->validated('step') === 'verify'
+                ? $punch->verify($punchItem, $request->user(), $party)
+                : $punch->reject($punchItem, $request->validated('note'), $party);
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('success', $punchItem->status === 'verified' ? __('Punch item :punch verified.', ['punch' => $punchItem->punch_no]) : __('Punch item :punch sent back to the yard.', ['punch' => $punchItem->punch_no]));
     }
 
     /** A member signs their own party's result — never another party's. */

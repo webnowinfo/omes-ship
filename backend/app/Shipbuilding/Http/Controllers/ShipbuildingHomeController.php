@@ -62,6 +62,14 @@ class ShipbuildingHomeController extends Controller
                 ],
             ],
             [
+                'title' => 'Outfitting and commissioning',
+                'description' => 'The spool station and the commissioning test procedures. Zones, systems, equipment, spools, cables, tests and the punch list are per project.',
+                'items' => [
+                    ['label' => 'Spool station', 'href' => '/admin/shipbuilding/spool-station', 'icon' => 'pipette'],
+                    ['label' => 'Test procedures', 'href' => '/admin/shipbuilding/test-procedures', 'icon' => 'list-checks'],
+                ],
+            ],
+            [
                 'title' => 'Facilities',
                 'description' => 'Docks, berths, quays, assembly areas and cranes, and who has them booked when.',
                 'items' => [

@@ -468,8 +468,32 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertCount(3, $packages);
         $this->assertSame(5.0, (float) $packages['NB118-ER-PIPE-INST']->done_quantity);
         $this->assertSame(11.0, (float) $packages['NB118-ER-PIPE-INST']->planned_quantity);
-        $this->assertSame(4.0, (float) $packages['NB118-87-CABLE-TERM']->done_quantity);
-        $this->assertSame(6.0, (float) $packages['NB118-87-CABLE-TERM']->planned_quantity);
+        // System 87 now includes the shore connection cable of Phase 5a: 4 + 2 of 6 + 2 ends.
+        $this->assertSame(6.0, (float) $packages['NB118-87-CABLE-TERM']->done_quantity);
+        $this->assertSame(8.0, (float) $packages['NB118-87-CABLE-TERM']->planned_quantity);
+    }
+
+    public function test_nb118_commissioning_has_tests_in_every_state_and_a_punch_list(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+        $project = Project::where('code', 'NB-118')->firstOrFail();
+        $tests = \App\Shipbuilding\Models\SystemTest::with('system')->where('project_id', $project->id)->get();
+
+        $this->assertEqualsCanonicalizing(['passed', 'failed', 'in_progress', 'planned', 'planned'], $tests->pluck('status')->all());
+        $retest = $tests->firstWhere('status', 'in_progress');
+        $this->assertSame($tests->firstWhere('status', 'failed')->id, $retest->retest_of_id);
+        $this->assertSame('confirmed', $retest->inspection->status);
+        $this->assertSame('accepted', $retest->inspection->parties()->where('party', 'yard_qc')->value('result'));
+
+        // The planned generator test is held by generator No. 2 (aligned, not connected) and its open A punch item.
+        $generators = $tests->first(fn ($t) => $t->system->code === '871');
+        $missing = app(\App\Shipbuilding\Services\CommissioningService::class)->readiness($generators->system);
+        $this->assertEqualsCanonicalizing(['punch', 'equipment'], array_column($missing, 'kind'));
+
+        $punch = \App\Shipbuilding\Models\PunchItem::where('project_id', $project->id)->get();
+        $this->assertCount(6, $punch);
+        $this->assertSame(1, $punch->filter(fn ($p) => $p->overdue())->count());
+        $this->assertSame('owner', $punch->firstWhere('status', 'cleared')->raised_by_party);
     }
 
     public function test_reseeding_is_idempotent(): void
@@ -531,6 +555,13 @@ class ShipyardDemoSeederTest extends TestCase
             'zones' => DB::table('sb_zones')->count(),
             'systems' => DB::table('sb_systems')->count(),
             'equipment' => DB::table('sb_equipment')->count(),
+            'spools' => DB::table('sb_pipe_spools')->count(),
+            'cables' => DB::table('sb_cables')->count(),
+            'fed_packages' => DB::table('sb_work_packages')->whereNotNull('quantity_source')->count(),
+            'test_procedures' => DB::table('sb_test_procedures')->count(),
+            'tests' => DB::table('sb_tests')->count(),
+            'test_results' => DB::table('sb_test_results')->whereNotNull('is_passed')->count(),
+            'punch' => DB::table('sb_punch_items')->count(),
         ];
     }
 }

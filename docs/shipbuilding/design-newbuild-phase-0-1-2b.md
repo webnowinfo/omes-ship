@@ -1247,6 +1247,57 @@ Setting the project's `delivery` milestone `actual_date` requires every system `
 | Trials | `/admin/shipbuilding/projects/{project}/trials` |
 | Delivery dossier | `/admin/shipbuilding/projects/{project}/dossier` — section completeness and download |
 
+### 7.4 Built in Phase 5
+
+**Phase 5a — test procedures, system tests, readiness, punch list**
+
+- **Tables:**
+  - `sb_test_procedures` (code + revision unique, partial) and `sb_test_procedure_items` as specified;
+  - `sb_tests` and `sb_test_results`, `sb_punch_items`;
+  - the trial campaigns (`campaign_id`) come with Phase 5b.
+- **Test model:** `SystemTest`, so it can't be confused with test-framework classes.
+- **Frozen procedures:** creating a test copies the procedure's code, revision, title and stage, and **every item** into its results.
+  - Editing a procedure never changes a test already planned or run.
+  - "New revision" copies the procedure into the next revision (A → B, 1 → 2) and retires the old one.
+- **Witnessing (decision):** a procedure may name an **ITP item**; "Call witnesses" then raises a Phase 3 inspection request for the system.
+  - The request uses the ITP item's parties and notice period, the test's planned time (or the earliest the notice allows), and links back to the test.
+  - Witnesses sign through the existing inspection flow, the portal included.
+  - The items' owner/class witness flags show where on the test each party is expected; they don't create requests of their own.
+- **Readiness rule:** exactly as specified, over the system and its subsystems.
+  - The test page lists each missing item (category-A punch item, spool, cable, equipment) with a link.
+  - "Make ready" refuses while anything is outstanding.
+- **Results:**
+  - **Yes/no** passes on yes.
+  - **Number** passes within its limits; one limit alone is enough.
+  - **Text** passes when the tester says so.
+  - Entered one by one on the tablet page, over JSON, so the page never reloads mid-test.
+- **Finish:**
+  - needs every result, and (when witnesses were called) every called party's signature;
+  - **failed** when any item failed or any witness rejected;
+  - **passed with punch** when punch items raised on the test are still open;
+  - otherwise **passed**.
+  - A pass marks the system's installed spools **system tested**.
+  - A failed test is repeated as a new test from the procedure's current revision (`retest_of_id`).
+- **Punch list:**
+  - numbered PL-0001… per project, or given;
+  - photos are attachments, and the phone's camera opens from the page;
+  - open → cleared (with what was done) → verified → closed. "Send back" returns a cleared item to open with the reason.
+  - **Decision:** in the admin anyone with the shipbuilding tab acts for the yard. In the **portal**, owner representatives and class surveyors raise items in their own party's name and verify or send back only what their party raised.
+- **Pages:**
+  - **Test procedures** (`/test-procedures`) with their items and revisions;
+  - project tabs **Tests** (with readiness at a glance) and **Punch list** (filters by category, system subtree, party, status; open-A/B/C, awaiting-verification and overdue counts);
+  - the **test execution page** (`/tests/{test}`);
+  - the portal project page gains the party's punch items;
+  - the Shipbuilding home gains an *Outfitting and commissioning* section (spool station, test procedures).
+- **Demo data (NB-118):**
+  - **Procedures:** the mechanical completion check, and the harbour tests for fuel oil transfer, generators and shore connection, the last three witnessed through `ITP-COMM`.
+  - **Tests:**
+    - propeller and shafting passed its check;
+    - the new **876 Shore connection** system (box and cable, all connected) failed its harbour test on phase rotation;
+    - the retest is in progress, witnesses called and yard QC signed;
+    - the generator and fuel oil transfer tests are planned. Their readiness shows generator No. 2 not connected, its open A item, and the pump cables still to test.
+  - **Punch items:** six across A/B/C. One is cleared and waiting for the owner (maria.lund) to verify it in the portal, and one is overdue.
+
 ---
 
 ## 8. Testing

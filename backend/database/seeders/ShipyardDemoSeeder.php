@@ -134,6 +134,179 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedInspections();
         $this->seedOutfitting();
         $this->seedPipingAndCables();
+        $this->seedCommissioning();
+    }
+
+    // ── Test procedures, system tests, punch list (Shipbuilding Phase 5a) ────
+
+    /**
+     * Commissioning starts on NB-118:
+     *  - procedures for the mechanical completion check and the harbour tests
+     *    of fuel oil transfer, generator sets and shore connection, the last
+     *    three witnessed through the commissioning ITP (yard, owner, class);
+     *  - propeller and shafting (631) passed its mechanical completion check;
+     *  - the shore connection (876, new: box and cable, all connected) failed
+     *    its harbour test on phase rotation; the retest is in progress with
+     *    the witnesses called and yard QC signed;
+     *  - the generator and fuel oil transfer tests are planned, and their
+     *    readiness lists what is still missing (generator No. 2 not connected,
+     *    pump cables not tested);
+     *  - six punch items across A/B/C, one cleared and waiting for the owner
+     *    to verify it in the portal, one overdue.
+     */
+    private function seedCommissioning(): void
+    {
+        $project = Project::where('code', 'NB-118')->first();
+        if (! $project || \App\Shipbuilding\Models\TestProcedure::where('code', 'HAT-721')->exists()) {
+            return;
+        }
+        $system = fn (string $c) => \App\Shipbuilding\Models\ShipSystem::where('project_id', $project->id)->where('code', $c)->first();
+        if (! $system('871') || ! $system('631')) {
+            return;
+        }
+        $yard = User::where('username', 'krzysztof.wojcik')->first() ?? User::orderBy('id')->first();
+        $service = app(\App\Shipbuilding\Services\CommissioningService::class);
+
+        // The commissioning ITP: yard, owner and class witness the harbour tests.
+        $itp = \App\Shipbuilding\Models\ItpTemplate::firstOrCreate(['code' => 'ITP-COMM'], ['name' => 'Commissioning and harbour tests', 'stage' => 'testing', 'discipline' => 'machinery', 'is_active' => true]);
+        $witness = \App\Shipbuilding\Models\ItpItem::firstOrCreate(['itp_template_id' => $itp->id, 'activity' => 'Harbour acceptance test'], [
+            'sort_order' => 10, 'reference' => 'Class rules Pt.4 Ch.1', 'acceptance_criteria' => 'Test procedure items passed', 'yard_qc' => 'W', 'owner' => 'W', 'class' => 'W', 'notice_hours' => 24,
+        ]);
+
+        $procedures = [];
+        foreach ([
+            'MCC-GEN' => ['Mechanical completion check', 'mc_check', null, false, [
+                ['Piping supported, flanges torque-marked, spools tagged', 'boolean'], ['Cables glanded, marked and secured', 'boolean'],
+                ['Equipment holding-down bolts torque-marked', 'boolean'], ['Area clean, temporary supports removed', 'boolean'],
+            ]],
+            'HAT-721' => ['Fuel oil transfer system — harbour acceptance test', 'harbour_test', 'Fuel oil transfer', true, [
+                ['Start and stop both pumps locally and from the engine control room', 'boolean'],
+                ['Discharge pressure at rated flow', 'number', 'bar', 4, 6, false, true],
+                ['Motor current at rated flow', 'number', 'A', null, 28],
+                ['Settling tank high-level alarm and pump trip', 'boolean', null, null, null, true],
+                ['Leaks at flanges, glands and valves', 'text'],
+            ]],
+            'HAT-871' => ['Generator sets — harbour acceptance test', 'harbour_test', 'Generator', true, [
+                ['Start, stop and emergency stop', 'boolean'], ['Voltage at no load', 'number', 'V', 418, 462, false, true],
+                ['Frequency at no load', 'number', 'Hz', 59.5, 60.5], ['Load test 100 % for one hour', 'boolean', null, null, null, true, true],
+                ['Parallel operation and load sharing', 'boolean', null, null, null, true, true],
+            ]],
+            'HAT-876' => ['Shore connection — harbour acceptance test', 'harbour_test', 'Shore connection', true, [
+                ['Phase rotation indicator shows correct sequence', 'boolean', null, null, null, false, true],
+                ['Insulation resistance of the shore cable', 'number', 'MΩ', 1, null],
+                ['Interlock: shore breaker cannot close with generators on the busbar', 'boolean', null, null, null, true, true],
+                ['Voltage on the main switchboard from shore', 'number', 'V', 418, 462],
+            ]],
+        ] as $code => [$title, $stage, $kind, $witnessed, $items]) {
+            $procedures[$code] = \App\Shipbuilding\Models\TestProcedure::create([
+                'code' => $code, 'revision' => 'A', 'title' => $title, 'stage' => $stage, 'system_kind' => $kind,
+                'itp_item_id' => $witnessed ? $witness->id : null, 'is_active' => true,
+            ]);
+            foreach ($items as $i => $item) {
+                \App\Shipbuilding\Models\TestProcedureItem::create([
+                    'test_procedure_id' => $procedures[$code]->id, 'sort_order' => 10 * ($i + 1), 'description' => $item[0], 'value_type' => $item[1],
+                    'unit' => $item[2] ?? null, 'min' => $item[3] ?? null, 'max' => $item[4] ?? null, 'witness_owner' => $item[5] ?? false, 'witness_class' => $item[6] ?? false,
+                ]);
+            }
+        }
+
+        // 876 Shore connection: a box and its cable, connected and tested.
+        $shore = \App\Shipbuilding\Models\ShipSystem::firstOrCreate(['project_id' => $project->id, 'code' => '876'], ['name' => 'Shore connection', 'discipline' => 'electrical', 'parent_id' => $system('87')?->id, 'commissioning_order' => 8]);
+        $zone = \App\Shipbuilding\Models\Zone::where('project_id', $project->id)->where('code', 'ER-FL2')->value('id');
+        $box = \App\Shipbuilding\Models\Equipment::firstOrCreate(['project_id' => $project->id, 'tag_no' => 'SC-876-01'], [
+            'name' => 'Shore connection box', 'system_id' => $shore->id, 'zone_id' => $zone, 'status' => 'connected', 'weight_kg' => 180,
+        ]);
+        $box->forceFill([
+            'install_checklist' => collect(['foundation' => 'Bolted to the deck stiffener', 'alignment' => 'Not applicable — box mounted level', 'connection' => 'Busbars and earth connected'])
+                ->map(fn ($v) => ['done_at' => now()->subDays(20)->toIso8601String(), 'by' => $yard?->name ?? 'Yard', 'value' => $v])->all(),
+        ])->save();
+        $msb = \App\Shipbuilding\Models\Equipment::where('project_id', $project->id)->where('tag_no', 'MSB-874-01')->value('id');
+        $cable = \App\Shipbuilding\Models\Cable::firstOrCreate(['project_id' => $project->id, 'cable_no' => 'C-876-001'], [
+            'cable_type' => 'TFOU 3x150', 'system_id' => $shore->id, 'from_equipment_id' => $box->id, 'to_equipment_id' => $msb, 'design_length_m' => 22, 'route' => ['ER-FL2'],
+        ]);
+        $cable->forceFill([
+            'status' => 'connected', 'pulled_length_m' => 22.4, 'pulled_at' => now()->subDays(24), 'from_terminated_at' => now()->subDays(22), 'to_terminated_at' => now()->subDays(22),
+            'insulation_resistance_mohm' => 950, 'tested_at' => now()->subDays(21), 'connected_at' => now()->subDays(20),
+        ])->save();
+
+        $run = function (string $code, \App\Shipbuilding\Models\ShipSystem $sys, array $values, int $daysAgo, ?string $note = null) use ($service, $project, $procedures, $yard) {
+            $test = $service->create($project, $sys, $procedures[$code], now()->subDays($daysAgo)->setTime(9, 0)->toDateTimeString());
+            $service->markReady($test);
+            $service->start($test);
+            foreach ($test->results as $i => $result) {
+                if (! array_key_exists($i, $values)) {
+                    break;
+                }
+                [$value, $passed, $comment] = (array) $values[$i] + [null, null, null];
+                $service->record($result, $value, $passed, $comment, $yard);
+            }
+
+            return $test->fresh();
+        };
+
+        // 631: mechanical completion check, passed.
+        $mcc = $run('MCC-GEN', $system('631'), [true, true, true, true], 6);
+        $service->finish($mcc, 'Shafting and stern tube complete.', $yard);
+        $mcc->forceFill(['started_at' => now()->subDays(6)->setTime(9, 0), 'finished_at' => now()->subDays(6)->setTime(11, 30)])->save();
+
+        // 876: the harbour test failed on phase rotation; a punch item came out of it.
+        $failed = $run('HAT-876', $shore, [[false, null, 'Phase sequence L1-L3-L2 at the box: terminals swapped'], [950], [true], [441]], 3);
+        $service->finish($failed, 'Phase rotation wrong at the shore box. Terminals to be corrected, test to be repeated.', $yard);
+        $failed->forceFill(['started_at' => now()->subDays(3)->setTime(9, 0), 'finished_at' => now()->subDays(3)->setTime(10, 15)])->save();
+
+        // …and the retest is running today, witnessed; yard QC has signed.
+        $retest = $service->retest($failed);
+        $service->callWitnesses($retest, $yard);
+        $request = $retest->fresh()->inspection;
+        $request->forceFill(['requested_for' => now()->setTime(9, 0), 'status' => 'confirmed'])->save();
+        $retest->forceFill(['planned_at' => now()->setTime(9, 0)])->save();
+        $service->markReady($retest);
+        $service->start($retest);
+        foreach ($retest->results()->limit(2)->get() as $i => $result) {
+            $service->record($result, $i === 0 ? true : 980, null, null, $yard);
+        }
+        app(\App\Shipbuilding\Services\InspectionService::class)->sign($request, 'yard_qc', 'accepted', null, $yard);
+
+        // Planned: their readiness shows what is still missing.
+        $service->create($project, $system('871'), $procedures['HAT-871'], now()->addDays(4)->setTime(9, 0)->toDateTimeString());
+        if ($fo = $system('721')) {
+            $service->create($project, $fo, $procedures['HAT-721'], now()->addDays(9)->setTime(9, 0)->toDateTimeString());
+        }
+
+        // The punch list.
+        $punch = app(\App\Shipbuilding\Services\PunchService::class);
+        $trade = fn (string $c) => Trade::where('code', $c)->value('id');
+        $zoneId = fn (string $c) => \App\Shipbuilding\Models\Zone::where('project_id', $project->id)->where('code', $c)->value('id');
+        $owner = User::where('username', 'maria.lund')->first() ?? $yard;
+        $class = User::where('username', 'jens.hansen')->first() ?? $yard;
+        foreach ([
+            ['A', '871', null, 'Generator No. 2 — flexible coupling guard missing', 'Generator flat, starboard', 'yard_qc', 'FITTER', 3, 'open', null],
+            ['A', '721', 'ER-FL2', 'FO transfer pump No. 2 — holding-down bolts not torque-marked', null, 'owner', 'FITTER', 5, 'cleared', 'Bolts torqued to 210 Nm and marked'],
+            ['B', '876', null, 'Shore connection box — phase rotation label missing on the door', null, 'class', 'ELECTRICIAN', 7, 'verified', 'Label fitted'],
+            ['B', null, 'ER-FL2', 'Pipe insulation damaged at frame 22, port side', 'ER-FL2, frame 22 port', 'owner', 'PIPE_FITTER', -2, 'open', null],
+            ['C', null, 'CH1', 'Touch-up paint on the hatch coaming, aft corner', 'Cargo hold 1', 'owner', 'PAINTER', null, 'open', null],
+            ['A', '631', null, 'Stern tube seal — oil level indicator not marked', null, 'class', 'FITTER', -4, 'closed', 'Min/max marks painted'],
+        ] as [$category, $sfi, $zoneCode, $description, $location, $party, $tradeCode, $dueIn, $status, $clearance]) {
+            $by = ['owner' => $owner, 'class' => $class][$party] ?? $yard;
+            $item = $punch->raise($project, [
+                'category' => $category, 'system_id' => $sfi ? $system($sfi)?->id : null, 'zone_id' => $zoneCode ? $zoneId($zoneCode) : null,
+                'description' => $description, 'location' => $location, 'raised_by_party' => $party, 'responsible_trade_id' => $trade($tradeCode),
+                'due_date' => $dueIn !== null ? now()->addDays($dueIn)->toDateString() : null,
+                'test_id' => $sfi === '876' ? $failed->id : null,
+            ], $by);
+            if (in_array($status, ['cleared', 'verified', 'closed'], true)) {
+                $punch->clear($item, $clearance, $yard);
+            }
+            if (in_array($status, ['verified', 'closed'], true)) {
+                $punch->verify($item, $by);
+            }
+            if ($status === 'closed') {
+                $punch->close($item, $yard);
+            }
+        }
+
+        // The shore connection cable counts in system 87's termination package.
+        app(\App\Shipbuilding\Services\QuantityFeedService::class)->refreshProject($project->id);
     }
 
     // ── Pipe spools, cables, fed packages (Shipbuilding Phase 4b) ────────────

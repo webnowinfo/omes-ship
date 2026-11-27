@@ -31,7 +31,7 @@ class ShipSystem extends Model
 
     public function softDeleteCascades(): array
     {
-        return [[self::class, 'parent_id']];
+        return [[self::class, 'parent_id'], [SystemTest::class, 'system_id']];
     }
 
     public function parent(): BelongsTo

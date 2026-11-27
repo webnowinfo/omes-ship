@@ -49,5 +49,9 @@ final class ShipbuildingModels
         'sb_equipment' => Models\Equipment::class,
         'sb_pipe_spools' => Models\PipeSpool::class,
         'sb_cables' => Models\Cable::class,
+        'sb_test_procedures' => Models\TestProcedure::class,
+        'sb_test_procedure_items' => Models\TestProcedureItem::class,
+        'sb_tests' => Models\SystemTest::class,
+        'sb_punch_items' => Models\PunchItem::class,
     ];
 }

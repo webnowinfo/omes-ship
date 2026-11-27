@@ -94,3 +94,12 @@ export const QUANTITY_SOURCE_LABELS = {
     spools_installed: 'Spools installed', cable_metres_pulled: 'Cable metres pulled', cable_ends_terminated: 'Cable ends terminated', equipment_installed: 'Equipment installed',
 };
 export const CHECKLIST_ITEM_LABELS = { foundation: 'Foundation ready', alignment: 'Alignment values', connection: 'Connections made' };
+
+// Phase 5a — commissioning tests and the punch list.
+export const TEST_STAGE_LABELS = { mc_check: 'Mechanical completion check', harbour_test: 'Harbour acceptance test', dock_trial: 'Dock trial', sea_trial: 'Sea trial', inclining: 'Inclining test' };
+export const TEST_STATUS_LABELS = { planned: 'Planned', ready: 'Ready', in_progress: 'In progress', passed: 'Passed', passed_with_punch: 'Passed with punch', failed: 'Failed' };
+export const TEST_STATUS_TONE = { ready: 'text-om-running', in_progress: 'text-om-running', passed: 'text-om-done', passed_with_punch: 'text-om-done', failed: 'text-om-blocked' };
+export const VALUE_TYPE_LABELS = { boolean: 'Yes / no', number: 'Measured value', text: 'Text' };
+export const PUNCH_STATUS_LABELS = { open: 'Open', cleared: 'Cleared', verified: 'Verified', closed: 'Closed' };
+export const PUNCH_CATEGORY_LABELS = { A: 'A — before test or mechanical completion', B: 'B — before delivery', C: 'C — may stay open at delivery' };
+export const READINESS_KIND_LABELS = { punch: 'Category A punch item', spool: 'Spool not pressure tested', cable: 'Cable not insulation tested', equipment: 'Equipment not connected' };

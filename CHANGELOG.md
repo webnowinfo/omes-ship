@@ -17,6 +17,21 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Test procedures, system tests and the punch list (Shipbuilding Phase 5a).**
+  - **Test procedures:** commissioning checks with acceptance criteria. Each item is
+    a yes/no, a measured value within limits, or a text. A procedure can be revised,
+    and its witnesses come from an ITP item.
+  - **Tests tab and test execution page:** plan a test per system. A test can be made
+    ready only when the system has no open category-A punch items, every spool is
+    pressure tested, every cable is insulation tested and all equipment is connected.
+    The page lists whatever is missing.
+  - **Running a test:** results are entered item by item on a tablet. Witnesses are
+    called and sign through the inspection flow. The verdict is passed, passed with
+    punch, or failed, and a failed test is repeated as a retest.
+  - **Punch list tab:** walk-down items in categories A, B and C, with photos. Each
+    item is cleared by the yard, verified by the party that raised it, then closed.
+  - **Inspection portal:** owner representatives and class surveyors raise their own
+    punch items and verify what the yard cleared.
 - **Pipe spools, cables and quantity-fed installation progress (Shipbuilding Phase 4b).**
   - **Spools tab:** each project's pipe spools from the isometrics, stepped from
     planned to system tested. "NDT accepted" needs every weld joint of the spool
