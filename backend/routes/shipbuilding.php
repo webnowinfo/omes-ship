@@ -3,6 +3,7 @@
 use App\Shipbuilding\Http\Controllers\CuttingStationController;
 use App\Shipbuilding\Http\Controllers\DimensionalController;
 use App\Shipbuilding\Http\Controllers\DrawingController;
+use App\Shipbuilding\Http\Controllers\EquipmentController;
 use App\Shipbuilding\Http\Controllers\ErectionController;
 use App\Shipbuilding\Http\Controllers\FacilityController;
 use App\Shipbuilding\Http\Controllers\FacilityPlannerController;
@@ -13,6 +14,7 @@ use App\Shipbuilding\Http\Controllers\ItpController;
 use App\Shipbuilding\Http\Controllers\MilestoneController;
 use App\Shipbuilding\Http\Controllers\NdtController;
 use App\Shipbuilding\Http\Controllers\NestController;
+use App\Shipbuilding\Http\Controllers\OutfittingTreeController;
 use App\Shipbuilding\Http\Controllers\PartController;
 use App\Shipbuilding\Http\Controllers\ProductionController;
 use App\Shipbuilding\Http\Controllers\ProjectController;
@@ -244,3 +246,24 @@ Route::post('inspections/{inspection_request}/cancel', [InspectionController::cl
 Route::post('inspections/{inspection_request}/sign', [InspectionController::class, 'sign'])->name('inspections.sign');
 Route::post('projects/{project}/members', [InspectionController::class, 'storeMember'])->name('projects.members.store');
 Route::delete('project-members/{project_member}', [InspectionController::class, 'destroyMember'])->name('project-members.destroy');
+
+// Phase 4a — zones, systems, equipment with preservation.
+Route::get('projects/{project}/zones', [OutfittingTreeController::class, 'zones'])->name('projects.zones.index');
+Route::post('projects/{project}/zones', [OutfittingTreeController::class, 'storeZone'])->name('projects.zones.store');
+Route::put('zones/{zone}', [OutfittingTreeController::class, 'updateZone'])->name('zones.update');
+Route::delete('zones/{zone}', [OutfittingTreeController::class, 'destroyZone'])->name('zones.destroy');
+Route::get('projects/{project}/systems', [OutfittingTreeController::class, 'systems'])->name('projects.systems.index');
+Route::post('projects/{project}/systems', [OutfittingTreeController::class, 'storeSystem'])->name('projects.systems.store');
+Route::get('systems/{system}', [OutfittingTreeController::class, 'showSystem'])->name('systems.show');
+Route::put('systems/{system}', [OutfittingTreeController::class, 'updateSystem'])->name('systems.update');
+Route::delete('systems/{system}', [OutfittingTreeController::class, 'destroySystem'])->name('systems.destroy');
+Route::get('projects/{project}/equipment', [EquipmentController::class, 'index'])->name('projects.equipment.index');
+Route::get('projects/{project}/equipment/rows', [EquipmentController::class, 'rows'])->name('projects.equipment.rows');
+Route::post('projects/{project}/equipment', [EquipmentController::class, 'store'])->name('projects.equipment.store');
+Route::put('equipment/{equipment}', [EquipmentController::class, 'update'])->name('equipment.update');
+Route::delete('equipment/{equipment}', [EquipmentController::class, 'destroy'])->name('equipment.destroy');
+Route::post('equipment/{equipment}/advance', [EquipmentController::class, 'advance'])->name('equipment.advance');
+Route::post('equipment/{equipment}/preserve', [EquipmentController::class, 'preserve'])->name('equipment.preserve');
+Route::get('equipment/{equipment}/details', [EquipmentController::class, 'details'])->name('equipment.details');
+Route::post('equipment/{equipment}/documents', [EquipmentController::class, 'uploadDocument'])->name('equipment.documents.store');
+Route::get('equipment/{equipment}/documents/{attachment}', [EquipmentController::class, 'downloadDocument'])->name('equipment.documents.show');

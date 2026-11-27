@@ -44,5 +44,8 @@ final class ShipbuildingModels
         'sb_itp_items' => Models\ItpItem::class,
         'sb_inspection_requests' => Models\InspectionRequest::class,
         'sb_project_members' => Models\ProjectMember::class,
+        'sb_zones' => Models\Zone::class,
+        'sb_systems' => Models\ShipSystem::class,
+        'sb_equipment' => Models\Equipment::class,
     ];
 }

@@ -431,6 +431,19 @@ class ShipyardDemoSeederTest extends TestCase
         $this->assertTrue(\App\Shipbuilding\Models\ProjectMember::where('project_id', $project->id)->where('user_id', $surveyor->id)->where('party', 'class')->exists());
     }
 
+    public function test_nb118_is_in_outfitting_with_zones_systems_and_equipment(): void
+    {
+        $this->seed(ShipyardDemoSeeder::class);
+        $project = Project::where('code', 'NB-118')->firstOrFail();
+        $equipment = \App\Shipbuilding\Models\Equipment::where('project_id', $project->id)->get()->keyBy('tag_no');
+
+        $this->assertSame(['B110'], \App\Shipbuilding\Models\Zone::where('project_id', $project->id)->where('code', 'ER-TT')->first()->hullUnits->pluck('code')->all());
+        $this->assertSame('721', $equipment['P-721-01']->system->code);
+        $this->assertEqualsCanonicalizing(['ME-601-01', 'P-801-01', 'P-801-02'], $equipment->filter(fn ($e) => $e->preservationOverdue())->keys()->all());
+        $this->assertTrue($equipment['BWTS-801-01']->owner_supplied);
+        $this->assertSame('ordered', \App\Shipbuilding\Models\Equipment::whereHas('project', fn ($q) => $q->where('code', 'NB-119'))->where('tag_no', 'ME-601-01')->value('status'));
+    }
+
     public function test_reseeding_is_idempotent(): void
     {
         $this->seed(ShipyardDemoSeeder::class);
@@ -487,6 +500,9 @@ class ShipyardDemoSeederTest extends TestCase
             'itp_items' => DB::table('sb_itp_items')->count(),
             'inspections' => DB::table('sb_inspection_requests')->count(),
             'members' => DB::table('sb_project_members')->count(),
+            'zones' => DB::table('sb_zones')->count(),
+            'systems' => DB::table('sb_systems')->count(),
+            'equipment' => DB::table('sb_equipment')->count(),
         ];
     }
 }

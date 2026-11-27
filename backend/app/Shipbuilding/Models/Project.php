@@ -47,6 +47,7 @@ class Project extends Model
         return [
             [Milestone::class, 'project_id'], [WorkPackage::class, 'project_id'], [FacilityReservation::class, 'project_id'],
             [HullUnit::class, 'project_id'], [Nest::class, 'project_id'], [Drawing::class, 'project_id'], [NdtRequest::class, 'project_id'], [InspectionRequest::class, 'project_id'], [ProjectMember::class, 'project_id'],
+            [Zone::class, 'project_id'], [ShipSystem::class, 'project_id'], [Equipment::class, 'project_id'],
         ];
     }
 

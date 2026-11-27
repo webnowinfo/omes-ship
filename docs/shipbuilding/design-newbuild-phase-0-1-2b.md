@@ -1087,6 +1087,28 @@ Operator flows: scan a spool tag to install it (zone check against the plan); a 
 
 Zones, systems, equipment list, spool list (from the piping isometrics), cable schedule — all through `import.entities` with sample files.
 
+### 6.6 Built in Phase 4
+
+**Phase 4a — zones, systems, equipment with preservation**
+
+- **Tables:**
+  - `sb_zones` with the `sb_zone_hull_units` pivot, `sb_systems` and `sb_equipment` as specified;
+  - equipment also records `installed_at`, set the first time it reaches installed, and `preservation_task`, the round to do;
+  - `sb_equipment_preservations` logs every preservation round;
+  - codes are unique per project.
+- The system model is `ShipSystem`, because `System` collides too easily. The `system_id` columns from Phase 3 (issue links, inspection requests) stay plain indexed columns: adding a foreign key to an existing column isn't portable across PostgreSQL and SQLite.
+- **Trees:** zones and systems are small trees, sent whole in depth-first order. A parent can't be the node itself or below it, and deleting a node soft-deletes its subtree.
+- **Preservation:** due every `preservation_interval_days` from the last round. Equipment that has arrived but was never preserved is due on its arrival day. Nothing is due while ordered or once commissioned, and the **Equipment** tab counts what is overdue (the Phase 4 KPI).
+- **Changed from the plan:** vendor documents and certificates are **attachments** on the equipment, not `EngineeringDocument` rows. That model only attaches to a fixed list of core owners, so using it would need a core change.
+- **Pages:**
+  - project tabs **Zones**, **Systems** and **Equipment**: server-paginated, with next status, preservation rounds, and documents;
+  - the **system page** (`/systems/{system}`), the completion overview: subsystems and the equipment of the whole subtree with installed progress. Phase 4b adds spools and cables.
+- **Imports:** zones (parents first; `units` lists the hull units a zone spans), systems, and the equipment list.
+- **Demo data:**
+  - NB-118 is in outfitting: engine room, holds and tanks spanning their blocks, and SFI systems 60/72/80/87 with their subsystems.
+  - Its 11 pieces of equipment are spread from ordered to connected. The main engine and both ballast pumps are overdue for preservation, and the ballast water treatment system is owner-supplied and still on order.
+  - NB-119 has the same systems, with its long-lead equipment ordered.
+
 ---
 
 ## 7. Phase 5 — commissioning and delivery

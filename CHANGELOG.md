@@ -17,6 +17,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   default**, so other plants never see it: switch it on in *Settings → Modules*, or
   install the *Commercial shipyard* example company, which switches it on (another
   example company switches it off again).
+- **Zones, systems and equipment (Shipbuilding Phase 4a).**
+  - **Zones and Systems tabs:** each project's outfitting breakdowns: zones,
+    compartments, rooms and tanks with the blocks they span, and SFI systems and
+    subsystems with their commissioning order.
+  - **Equipment tab:** tagged equipment from ordered to commissioned, with vendor
+    documents, preservation rounds and an overdue-preservation count.
+  - **System page:** shows how far each system's equipment is installed.
+  - **Imports:** zones, systems and the equipment list.
 - **Inspection and test plans, inspections, hold points and the inspection portal (Shipbuilding Phase 3d).**
   - **Inspection and test plans:** set per party (yard QC, owner, class) whether each
     item is a hold, witness, review or surveillance point.

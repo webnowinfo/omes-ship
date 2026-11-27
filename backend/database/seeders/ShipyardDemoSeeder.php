@@ -132,6 +132,89 @@ class ShipyardDemoSeeder extends Seeder
         $this->seedWelds();
         $this->seedNdtAndDimensional();
         $this->seedInspections();
+        $this->seedOutfitting();
+    }
+
+    // ── Zones, systems and equipment (Shipbuilding Phase 4a) ─────────────────
+
+    /**
+     * NB-118 is in outfitting: zones of the engine room, holds and tanks with
+     * the blocks they span, the SFI systems from main engine to switchboard,
+     * and their equipment at every stage. Two items are overdue for
+     * preservation (the main engine's turning and the ballast pumps); the
+     * ballast water treatment system is owner-supplied and still on order.
+     * NB-119 has its systems and the long-lead equipment ordered.
+     */
+    private function seedOutfitting(): void
+    {
+        $nb118 = Project::where('code', 'NB-118')->first();
+        if (! $nb118 || \App\Shipbuilding\Models\Zone::where('project_id', $nb118->id)->exists()) {
+            return;
+        }
+        $pumps = Company::updateOrCreate(['code' => 'SUP-BALTPUMP'], ['name' => 'Baltic Marine Pumps AB', 'type' => Company::TYPE_SUPPLIER, 'is_active' => true]);
+        $electro = Company::updateOrCreate(['code' => 'SUP-NORDELEC'], ['name' => 'Nordic Marine Electric', 'type' => Company::TYPE_SUPPLIER, 'is_active' => true]);
+
+        foreach (['NB-118' => true, 'NB-119' => false] as $code => $outfitting) {
+            $project = Project::where('code', $code)->first();
+            if (! $project) {
+                continue;
+            }
+            $unit = fn (string $c) => HullUnit::where('project_id', $project->id)->where('code', $c)->value('id');
+
+            $zones = [];
+            foreach ([
+                ['ER', 'Engine room', 'zone', null, null, '-4', '30', ['R1', 'B110']],
+                ['ER-TT', 'Engine room, tank top', 'compartment', 'ER', 'Tank top', '-4', '30', ['B110']],
+                ['ER-FL2', 'Engine room, 2nd platform', 'compartment', 'ER', '2nd platform', '8', '24', []],
+                ['CH1', 'Cargo hold 1', 'zone', null, null, '30', '62', ['R2']],
+                ['CH2', 'Cargo hold 2', 'zone', null, null, '62', '86', ['R3']],
+                ['WBT-2P', 'Water ballast tank 2, port', 'tank', 'CH2', 'Double bottom', '62', '74', ['B210']],
+                ['FPK', 'Fore peak tank', 'tank', null, null, '110', 'FP', ['BOW']],
+            ] as [$zoneCode, $name, $kind, $parent, $deck, $from, $to, $units]) {
+                $zone = \App\Shipbuilding\Models\Zone::create([
+                    'project_id' => $project->id, 'code' => $zoneCode, 'name' => $name, 'kind' => $kind, 'parent_id' => $parent ? $zones[$parent]->id : null,
+                    'deck' => $deck, 'frame_from' => $from, 'frame_to' => $to,
+                ]);
+                $zone->hullUnits()->sync(array_filter(array_map($unit, $units)));
+                $zones[$zoneCode] = $zone;
+            }
+
+            $systems = [];
+            foreach ([
+                ['60', 'Main engine and propulsion', 'machinery', null, 10], ['601', 'Main engine', 'machinery', '60', 11], ['631', 'Propeller and shafting', 'machinery', '60', 12],
+                ['72', 'Fuel oil systems', 'piping', null, 20], ['721', 'Fuel oil transfer system', 'piping', '72', 21], ['722', 'Fuel oil purification', 'piping', '72', 22],
+                ['80', 'Ballast and bilge', 'piping', null, 30], ['801', 'Ballast water system', 'piping', '80', 31], ['803', 'Bilge system', 'piping', '80', 32],
+                ['87', 'Power generation and distribution', 'electrical', null, 5], ['871', 'Generator sets', 'electrical', '87', 6], ['874', 'Main switchboard', 'electrical', '87', 7],
+            ] as [$sfi, $name, $discipline, $parent, $order]) {
+                $systems[$sfi] = \App\Shipbuilding\Models\ShipSystem::create([
+                    'project_id' => $project->id, 'code' => $sfi, 'name' => $name, 'discipline' => $discipline,
+                    'parent_id' => $parent ? $systems[$parent]->id : null, 'commissioning_order' => $order,
+                ]);
+            }
+
+            // tag, name, system, zone, unit, supplier, status (NB-118), weight, preservation every / last done days ago / task
+            foreach ([
+                ['ME-601-01', 'Main engine, 6-cylinder two-stroke', '601', 'ER-TT', 'B110', null, 'aligned', 98000, [14, 20, 'Turn the engine with the turning gear; check the oil mist detector and the dehumidifier']],
+                ['P-721-01', 'Fuel oil transfer pump No. 1', '721', 'ER-FL2', 'B110', $pumps, 'connected', 310, [30, 12, 'Turn the shaft by hand']],
+                ['P-721-02', 'Fuel oil transfer pump No. 2', '721', 'ER-FL2', 'B110', $pumps, 'installed', 310, [30, 12, 'Turn the shaft by hand']],
+                ['S-722-01', 'Fuel oil separator', '722', 'ER-FL2', null, null, 'in_store', 1450, [30, 10, 'Turn the bowl, check the desiccant bags']],
+                ['P-801-01', 'Ballast pump No. 1', '801', 'ER-TT', 'B110', $pumps, 'issued', 820, [30, 45, 'Turn the shaft by hand, check the seals']],
+                ['P-801-02', 'Ballast pump No. 2', '801', 'ER-TT', 'B110', $pumps, 'issued', 820, [30, 45, 'Turn the shaft by hand, check the seals']],
+                ['BWTS-801-01', 'Ballast water treatment system', '801', 'ER-TT', null, null, 'ordered', 2600, [30, null, 'Keep the UV lamps dry and the panel heaters on']],
+                ['P-803-01', 'Bilge pump', '803', 'ER-TT', 'B110', $pumps, 'received', 260, [30, null, 'Turn the shaft by hand']],
+                ['G-871-01', 'Generator set No. 1', '871', 'ER-FL2', 'B110', $electro, 'connected', 14500, [14, 6, 'Run the heaters, turn the engine, megger the alternator']],
+                ['G-871-02', 'Generator set No. 2', '871', 'ER-FL2', 'B110', $electro, 'aligned', 14500, [14, 6, 'Run the heaters, turn the engine, megger the alternator']],
+                ['MSB-874-01', 'Main switchboard', '874', 'ER-FL2', null, $electro, 'installed', 5200, [30, 15, 'Heaters on; check the humidity inside the cubicles']],
+            ] as [$tag, $name, $sfi, $zoneCode, $unitCode, $supplier, $status, $weight, [$every, $lastDays, $task]]) {
+                \App\Shipbuilding\Models\Equipment::create([
+                    'project_id' => $project->id, 'tag_no' => $tag, 'name' => $name, 'system_id' => $systems[$sfi]->id, 'zone_id' => $zones[$zoneCode]->id,
+                    'hull_unit_id' => $unitCode ? $unit($unitCode) : null, 'supplier_company_id' => $supplier?->id, 'owner_supplied' => $tag === 'BWTS-801-01',
+                    'status' => $outfitting ? $status : 'ordered', 'weight_kg' => $weight, 'preservation_interval_days' => $every, 'preservation_task' => $task,
+                    'last_preserved_at' => $outfitting && $lastDays !== null ? now()->subDays($lastDays)->toDateString() : null,
+                    'purchase_ref' => 'PO-'.$code.'-'.substr(md5($tag), 0, 4),
+                ]);
+            }
+        }
     }
 
     // ── Inspection and test plans, inspections, portal users (Phase 3d) ──────
