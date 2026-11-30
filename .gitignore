@@ -7,8 +7,8 @@
 docker-compose.override.yml
 
 # Backend (Laravel)
-backend/vendor/
-backend/node_modules/
+# offline-release branch: backend/vendor/ and backend/node_modules/ are committed
+# so the app can be installed and rebuilt without internet access.
 backend/.env
 backend/.env.backup
 backend/storage/*.key
