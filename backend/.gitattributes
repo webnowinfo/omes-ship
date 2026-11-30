@@ -1,4 +1,8 @@
 * text=auto eol=lf
+# offline-release: the committed Windows launchers in vendor/bin and
+# node_modules/.bin must keep CRLF, or cmd.exe can fail to find their labels.
+*.bat text eol=crlf
+*.cmd text eol=crlf
 
 *.blade.php diff=html
 *.css diff=css
